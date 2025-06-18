@@ -5,7 +5,7 @@ mod nodes_trait;
 use anyhow::Result;
 use rand::prelude::*;
 use crate::nodes::Node;
-use crate::evo::{mutate, ramped_half_and_half};
+use crate::evo::{crossover, mutate, ramped_half_and_half};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 
@@ -86,12 +86,21 @@ fn main() -> Result<()> {
         let mut new_population: Vec<Node> = Vec::with_capacity(500);
 
         while new_population.len() < 500 {
-            let mut nums: Vec<usize> = (0..500).collect();
-            nums.shuffle(&mut rng);
-            let selected: usize = nums[0..7].iter().min().map(|&x| x).unwrap_or(0);
-            let mut individual = population[selected].clone();
-            individual = mutate(&mut rng, &mut individual);
-            new_population.push(individual);
+            if rng.random_bool(0.8){
+                let selected_first = tournament(&mut rng, 500);
+                let selected_second = tournament(&mut rng, 500);
+                let mut first = population[selected_first].clone();
+                let mut second = population[selected_second].clone();
+                let (first_offspring,second_offspring) = crossover(&mut rng, &mut first, &mut second);
+                new_population.push(first_offspring);
+                new_population.push(second_offspring);
+            } else {
+                let selected = tournament(&mut rng, 500);
+                let mut individual = population[selected].clone();
+                individual = mutate(&mut rng, &mut individual);
+                new_population.push(individual);
+            }
+            
         }
 
         // Combina popolazioni e seleziona i migliori
@@ -141,6 +150,13 @@ fn main() -> Result<()> {
     println!("👥 Dimensione popolazione: 500");
 
     Ok(())
+}
+
+fn tournament(mut rng: &mut ThreadRng, pop_size: usize) -> usize {
+    let mut nums: Vec<usize> = (0..pop_size).collect();
+    nums.shuffle(&mut rng);
+    let selected: usize = nums[0..7].iter().min().map(|&x| x).unwrap_or(0);
+    selected
 }
 
 fn evaluate_individual(individual: &mut Node, data: &Vec<Vec<f64>>) -> f64 {

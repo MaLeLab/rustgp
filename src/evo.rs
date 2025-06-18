@@ -1,4 +1,4 @@
-use crate::nodes::{count_nodes, Node, NodeBox, NodeType};
+use crate::nodes::{count_nodes, swap_nodes, Node, NodeBox, NodeType};
 use rand::Rng;
 
 
@@ -57,6 +57,30 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node) -> Node{
     let mut new_node = node.clone();
     new_node.insert_subtree(d, NodeBox::from(spawned));
     new_node
+}
+
+pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node) -> (Node, Node) {
+    let original_first = first.clone();
+    let original_second = second.clone();
+
+    for _ in 0..3 {
+        let first_count = count_nodes(first);
+        let second_count = count_nodes(second);
+        if first_count < 2 || second_count < 2 {
+            return (first.clone(), second.clone());
+        }
+        let x = rng.random_range(1..first_count);
+        let y = rng.random_range(1..second_count);
+        swap_nodes(first, x, second, y);
+        if first.depth() <15 && second.depth() <15 {
+            break;
+        }
+    }
+    if first.depth() >= 15 || second.depth() >= 15 {
+        return (original_first, original_second);
+    }
+
+    (first.clone(), second.clone())
 }
 
 fn random_node(rng: &mut impl Rng) -> (NodeType, usize) {

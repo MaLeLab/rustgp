@@ -180,6 +180,10 @@ impl Node {
             }
         }
     }
+    
+    pub fn depth(&self) -> usize {
+        calc_depth(self, 0)
+    }
 }
 
 
@@ -196,6 +200,68 @@ pub fn count_nodes(node: &Node) -> usize {
         Node::Exp(node) | Node::Log(node) |
         Node::Sqrt(node) | Node::Abs(node) => {
             1 + count_nodes(node)
+        }
+    }
+}
+
+fn node_at(node: &Node, index: usize) -> Option<&Node> {
+    if index <= 0 {
+        return Some(node);
+    }
+    match node {
+        Node::Constant(_) | Node::Variable(_, _) => { return None; },
+        Node::Sum(left, right) |
+        Node::Sub(left, right) |
+        Node::Mul(left, right) |
+        Node::Div(left, right) |
+        Node::Min(left, right) |
+        Node::Max(left, right) |
+        Node::Pow(left, right) => {
+            let left_count = count_nodes(left);
+            if index <= left_count {
+                node_at(left, index - 1)
+            } else {
+                node_at(right, index - left_count - 1)
+            }
+        },
+        Node::Cos(child) |
+        Node::Sin(child) |
+        Node::Exp(child) |
+        Node::Log(child) |
+        Node::Sqrt(child) |
+        Node::Abs(child) => {
+            node_at(child, index - 1)
+        }
+    }
+}
+pub fn swap_nodes( first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
+    let first_swap = node_at(&first, n_first).unwrap().clone();
+    let second_swap = node_at(second, n_second).unwrap().clone();
+    first.insert_subtree(n_first, Box::new(second_swap));
+    second.insert_subtree(n_second, Box::new(first_swap));
+}
+
+fn calc_depth(node: &Node, d: usize) -> usize {
+    match node {
+        Node::Constant(_) | Node::Variable(_, _) => { return d; },
+        Node::Sum(left, right) |
+        Node::Sub(left, right) |
+        Node::Mul(left, right) |
+        Node::Div(left, right) |
+        Node::Min(left, right) |
+        Node::Max(left, right) |
+        Node::Pow(left, right) => {
+            let l_depth = calc_depth(left, d + 1);
+            let r_depth = calc_depth(right, d + 1);
+            usize::max(l_depth, r_depth)
+        },
+        Node::Cos(child) |
+        Node::Sin(child) |
+        Node::Exp(child) |
+        Node::Log(child) |
+        Node::Sqrt(child) |
+        Node::Abs(child) => {
+            calc_depth(child, d + 1)
         }
     }
 }
