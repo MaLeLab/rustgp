@@ -1,0 +1,107 @@
+use crate::nodes::{count_nodes, Node, NodeBox, NodeType};
+use rand::Rng;
+
+
+const NODE_TYPES: &[NodeType] = &[
+    NodeType::Sum, NodeType::Sub, NodeType::Mul, NodeType::Div,
+    NodeType::Pow, NodeType::Min, NodeType::Max,
+    NodeType::Cos, NodeType::Sin, NodeType::Exp, NodeType::Log,
+    NodeType::Sqrt, NodeType::Abs
+];
+
+fn grow(rng: &mut impl Rng, depth: usize, max: usize) -> Node {
+    if depth > max {
+        return random_leaf(rng, 2)
+    }
+    if rng.random_bool(0.5) {
+        let (n,a) = random_node(&mut rand::rng());
+        let mut children:Vec<NodeBox> = Vec::new();
+        for _ in 0..a {
+            let node = NodeBox::new(full(rng, depth+1, max));
+            children.push(node);
+        }
+        create_node_from_type(n, children)
+    } else {
+        random_leaf(rng, 2)
+    }
+}
+
+fn full(rng: &mut impl Rng, depth: usize, max: usize) -> Node {
+    if depth > max {
+        return random_leaf(rng, 2)
+    }
+    let (n,a) = random_node(&mut rand::rng());
+    let mut chidlren:Vec<NodeBox> = Vec::new();
+    for _ in 0..a {
+        let node = NodeBox::new(full(rng, depth+1, max));
+        chidlren.push(node);
+    }
+    create_node_from_type(n, chidlren)
+}
+pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max:usize) -> Node {
+    let d = rng.random_range(min..=max);
+    if rng.random_bool(0.5) {
+        grow(rng,1, d)
+    } else {
+        full(rng,1, d)
+    }
+}
+
+pub fn mutate(rng: &mut impl Rng, node: &mut Node) -> Node{
+    let spawned = grow(rng, 1, 3);
+    let node_count = count_nodes(node);
+    if node_count < 2 {
+        return spawned;       
+    }
+    let d = rng.random_range(1..node_count);
+    let mut new_node = node.clone();
+    new_node.insert_subtree(d, NodeBox::from(spawned));
+    new_node
+}
+
+fn random_node(rng: &mut impl Rng) -> (NodeType, usize) {
+
+    let choice = rng.random_range(0..NODE_TYPES.len());
+    let node_type = &NODE_TYPES[choice];
+
+    let arity = match node_type {
+        NodeType::Sum | NodeType::Sub | NodeType::Mul | NodeType::Div |
+        NodeType::Pow | NodeType::Min | NodeType::Max => 2,
+        NodeType::Cos | NodeType::Sin | NodeType::Exp | NodeType::Log |
+        NodeType::Sqrt | NodeType::Abs => 1,
+    };
+
+    (node_type.clone(), arity)
+}
+
+fn random_leaf(rng: &mut impl Rng, num_variables: usize) -> Node {
+    if rng.random_bool(0.5) {
+        Node::Constant(rng.random_range(-10.0..=10.0))
+    } else {
+        let var_index = rng.random_range(0..num_variables);
+        Node::Variable(var_index, Some(format!("x{}", var_index)))
+    }
+}
+
+
+fn create_node_from_type(node_type: NodeType, children: Vec<NodeBox>) -> Node {
+    match node_type {
+        // Nodi binari - richiedono 2 figli
+        NodeType::Sum => Node::Sum(children[0].clone(), children[1].clone()),
+        NodeType::Sub => Node::Sub(children[0].clone(), children[1].clone()),
+        NodeType::Mul => Node::Mul(children[0].clone(), children[1].clone()),
+        NodeType::Div => Node::Div(children[0].clone(), children[1].clone()),
+        NodeType::Pow => Node::Pow(children[0].clone(), children[1].clone()),
+        NodeType::Min => Node::Min(children[0].clone(), children[1].clone()),
+        NodeType::Max => Node::Max(children[0].clone(), children[1].clone()),
+
+        // Nodi unari - richiedono 1 figlio
+        NodeType::Cos => Node::Cos(children[0].clone()),
+        NodeType::Sin => Node::Sin(children[0].clone()),
+        NodeType::Exp => Node::Exp(children[0].clone()),
+        NodeType::Log => Node::Log(children[0].clone()),
+        NodeType::Sqrt => Node::Sqrt(children[0].clone()),
+        NodeType::Abs => Node::Abs(children[0].clone()),
+        
+    }
+}
