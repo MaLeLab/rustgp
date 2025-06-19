@@ -3,16 +3,21 @@ mod evo;
 mod nodes_trait;
 mod dataset;
 
-use std::env::var;
 use anyhow::{Result, Context};
 use rand::prelude::*;
-use crate::nodes::Node;
-use crate::evo::{crossover, mutate, ramped_half_and_half, Variables};
+use nodes::{Node, ScalarEval, VectorizedEval};
+use evo::{crossover, mutate, ramped_half_and_half, Variables};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
 use std::path::PathBuf;
-use crate::dataset::{detect_separator, read_data_file};
+use ndarray::{Array2, ArrayView2};
+use dataset::{detect_separator, read_data_file};
+use rayon::prelude::*;
+use crate::nodes::vectorized::vectorize_data;
+use rand::rngs::StdRng;
+use rand::SeedableRng;
+
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -32,18 +37,34 @@ struct Args {
     pop: usize,
     #[arg(short = 'g', long, default_value_t = 200)]
     generations: usize,
+    #[arg(short = 'c', long, help = "Numero di core da utilizzare (default: tutti disponibili)")]
+    cores: Option<usize>,
+    #[arg(long)]
+    seed: Option<u64>,
 }
 
 
-fn main() -> Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     
-    // Validazione argomenti
     if args.variables.is_empty() {
-        return Err(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables"));
+        return Err(Box::from(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables")));
     }
-    
-    // Determina il separatore
+
+    let available_cores = num_cpus::get();
+    let cores_to_use = match args.cores {
+        Some(requested) => requested.min(available_cores),
+        None => available_cores,
+    };
+
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(cores_to_use)
+        .build_global()
+        .context("Errore nella configurazione del thread pool")?;
+
+    println!("🖥️  Core disponibili: {}", available_cores);
+    println!("⚡ Core utilizzati: {}", cores_to_use);
+
     let separator = args.separator.unwrap_or_else(|| detect_separator(&args.dataset));
     
     println!("📂 Lettura file: {}", args.dataset.display());
@@ -56,7 +77,7 @@ fn main() -> Result<()> {
     println!("📊 Colonne variabili: {:?}", args.variables);
     println!("🎯 Colonna target: {}", args.target);
     
-    // Carica i dati
+
     let (data, variable_names) = read_data_file(
         &args.dataset,
         separator,
@@ -69,9 +90,17 @@ fn main() -> Result<()> {
     let generations = args.generations;
 
     let start_time = Instant::now();
-    let mut rng = rand::rng();
-
-    // Crea la struttura Variables con i nomi se disponibili
+    let mut rng = match args.seed {
+        Some(seed_value) => {
+            println!("🎲 Seed utilizzato: {}", seed_value);
+            StdRng::seed_from_u64(seed_value)
+        },
+        None => {
+            println!("🎲 Seed casuale");
+            StdRng::from_os_rng()
+        }
+    };
+    
     let variables = Variables {
         indices: (0..args.variables.len()).collect(),
         names: variable_names,
@@ -80,8 +109,7 @@ fn main() -> Result<()> {
     println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
     println!("👥 Dimensione popolazione: {}", population_size);
     println!("🔄 Generazioni: {}", generations);
-
-    // Barra di progresso per la creazione della popolazione iniziale
+    
     let init_pb = ProgressBar::new(population_size as u64);
     init_pb.set_style(
         ProgressStyle::with_template(
@@ -100,7 +128,6 @@ fn main() -> Result<()> {
 
     println!("\n🚀 === INIZIO EVOLUZIONE ===");
     
-    // Barra di progresso principale per le generazioni
     let pb = ProgressBar::new(generations as u64);
     pb.set_style(
         ProgressStyle::with_template(
@@ -113,26 +140,35 @@ fn main() -> Result<()> {
     let mut best_fitness = f64::INFINITY;
     let mut best_individual = String::new();
     
-    // L'indice della colonna target nei dati è sempre l'ultimo (dopo le variabili)
     let target_index = args.variables.len();
 
     for generation in 0..generations {
-        // Valutazione popolazione
-        for (index, individual) in population.iter_mut().enumerate() {
-            let fitness = evaluate_individual(individual, &data, target_index);
-            fitness_scores.push((index, fitness));
-        }
-        
+
+        // for (index, individual) in population.iter_mut().enumerate() {
+        //     let fitness = evaluate_individual(individual, &data, target_index);
+        //     // let vect_data = vectorize_data(&data)?;
+        //     // let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        //     // let fitness = evaluate_individual_vectorized(individual, vect_data, &target);
+        //     fitness_scores.push((index, fitness));
+        // }
+        fitness_scores = population
+            .par_iter_mut()
+            .enumerate()
+            .map(|(index, individual)| {
+                let fitness = evaluate_individual(individual, &data, target_index);
+                (index, fitness)
+            })
+            .collect();
+
+
         fitness_scores.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
         
-        // Aggiorna le informazioni sulla migliore fitness
         let current_best_fitness = fitness_scores[0].1;
         if current_best_fitness < best_fitness {
             best_fitness = current_best_fitness;
             best_individual = population[fitness_scores[0].0].describe();
         }
         
-        // Aggiorna la barra di progresso con le informazioni attuali
         let fitness_display = if best_fitness == f64::INFINITY {
             "∞".to_string()
         } else if best_fitness > 1e6 {
@@ -144,7 +180,7 @@ fn main() -> Result<()> {
         pb.set_message(format!("{}", fitness_display));
         pb.set_position(generation as u64);
 
-        // Creazione nuova popolazione
+
         let mut new_population: Vec<Node> = Vec::with_capacity(population_size);
 
         while new_population.len() < population_size {
@@ -167,8 +203,7 @@ fn main() -> Result<()> {
                 new_population.push(individual);
             }
         }
-
-        // Combina popolazioni e seleziona i migliori
+        
         let mut combined_population = population.clone();
         combined_population.extend(new_population);
         
@@ -198,8 +233,7 @@ fn main() -> Result<()> {
             format!("{:.4}", best_fitness)
         }
     ));
-
-    // Riepilogo finale
+    
     let total_time = start_time.elapsed();
     println!("\n🎯 === RISULTATI FINALI ===");
     println!("⏱️  Tempo totale: {:.2?}", total_time);
@@ -215,7 +249,7 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn tournament(mut rng: &mut ThreadRng, pop_size: usize) -> usize {
+fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     let mut nums: Vec<usize> = (0..pop_size).collect();
     nums.shuffle(&mut rng);
     let selected: usize = nums[0..7].iter().min().map(|&x| x).unwrap_or(0);
@@ -232,6 +266,19 @@ fn evaluate_individual(individual: &mut Node, data: &Vec<Vec<f64>>, y_index: usi
     }
     if f64::is_nan(total_error) {
         total_error = f64::INFINITY;       
+    }
+    total_error
+}
+
+fn evaluate_individual_vectorized(individual: &mut Node, data: Array2<f64>, target: &Vec<f64>) -> f64 {
+    let results = individual.eval_batch_vectorized(data.view());
+
+    let mut total_error = 0.0;
+    for (i, &value) in results.iter().enumerate() {
+        total_error += (value - target[i]).powi(2);
+    }
+    if f64::is_nan(total_error) {
+        total_error = f64::INFINITY;
     }
     total_error
 }

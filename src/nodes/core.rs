@@ -1,4 +1,5 @@
 pub type NodeBox = Box<Node>;
+
 #[derive(Clone)]
 pub enum Node {
     Constant(f64),
@@ -25,6 +26,7 @@ pub enum NodeType {
 }
 
 impl Node {
+    /// Descrizione testuale del nodo
     pub fn describe(&self) -> String {
         match self {
             Node::Constant(val) => format!("{}", val),
@@ -44,56 +46,13 @@ impl Node {
             Node::Max(left, right) => format!("max({}, {})", left.describe(), right.describe()),
         }
     }
-    pub fn eval(&self, data: &[f64]) -> f64 {
-        match self {
-            Node::Constant(val) => *val,
-            Node::Variable(index, _name) => {
-                data.get(*index).expect("Indice variabile fuori limite").clone()
-            },
-            Node::Sum(left, right) => left.eval(data) + right.eval(data),
-            Node::Sub(left, right) => left.eval(data) - right.eval(data),
-            Node::Mul(left, right) => left.eval(data) * right.eval(data),
-            Node::Div(left, right) => {
-                let denominator = right.eval(data);
-                if denominator.abs() < f64::EPSILON {
-                    f64::INFINITY
-                } else {
-                    left.eval(data) / denominator
-                }
-            },
-            Node::Cos(node) => node.eval(data).cos(),
-            Node::Sin(node) => node.eval(data).sin(),
-            Node::Exp(node) => node.eval(data).exp(),
-            Node::Log(node) => {
-                let val = node.eval(data);
-                if val <= 0.0 {
-                    f64::NEG_INFINITY // Gestione logaritmo di numero negativo/zero
-                } else {
-                    val.ln()
-                }
-            },
-            Node::Pow(left, right) => left.eval(data).powf(right.eval(data)),
-            Node::Sqrt(node) => {
-                let val = node.eval(data);
-                if val < 0.0 {
-                    f64::NAN // Gestione radice di numero negativo
-                } else {
-                    val.sqrt()
-                }
-            },
-            Node::Abs(node) => node.eval(data).abs(),
-            Node::Min(left, right) => f64::min(left.eval(data), right.eval(data)),
-            Node::Max(left, right) => f64::max(left.eval(data), right.eval(data)),
-        }
-    }
-    
+
+    /// Verifica se il nodo è una foglia (costante o variabile)
     pub fn is_leaf(&self) -> bool {
-        match self {
-            Node::Constant(_) | Node::Variable(_, _) => true,
-            _ => false
-        }
+        matches!(self, Node::Constant(_) | Node::Variable(_, _))
     }
 
+    /// Restituisce l'arità del nodo (numero di figli)
     pub fn arity(&self) -> usize {
         match self {
             Node::Constant(_) | Node::Variable(_, _) => 0,
@@ -104,11 +63,12 @@ impl Node {
         }
     }
 
-
-    pub fn eval_batch(&self, data: &[Vec<f64>]) -> Vec<f64> {
-        data.iter().map(|row| self.eval(row)).collect()
+    /// Calcola la profondità dell'albero
+    pub fn depth(&self) -> usize {
+        calc_depth(self, 0)
     }
-    
+
+    /// Clona un sottoalbero specificato dal numero del nodo
     pub fn clone_subtree(&self, node_number: usize) -> Option<NodeBox> {
         if node_number == 0 {
             return Some(Box::new(self.clone()));
@@ -140,12 +100,14 @@ impl Node {
             }
         }
     }
+
+    /// Inserisce un sottoalbero nella posizione specificata
     pub fn insert_subtree(&mut self, node_number: usize, child: NodeBox) {
         if node_number == 0 {
             *self = *child;
             return;
         }
-        
+
         match self {
             Node::Constant(_) | Node::Variable(_, _) => { return; },
             Node::Sum(left, right) |
@@ -180,19 +142,15 @@ impl Node {
             }
         }
     }
-    
-    pub fn depth(&self) -> usize {
-        calc_depth(self, 0)
-    }
 }
 
-
+/// Conta il numero totale di nodi nell'albero
 pub fn count_nodes(node: &Node) -> usize {
     match node {
         Node::Constant(_) | Node::Variable(_, _) => 1,
         Node::Sum(left, right) | Node::Sub(left, right) |
         Node::Mul(left, right) | Node::Div(left, right) |
-        Node::Pow(left, right) | Node::Min(left, right) | 
+        Node::Pow(left, right) | Node::Min(left, right) |
         Node::Max(left, right)=> {
             1 + count_nodes(left) + count_nodes(right)
         },
@@ -204,6 +162,7 @@ pub fn count_nodes(node: &Node) -> usize {
     }
 }
 
+/// Restituisce un riferimento al nodo all'indice specificato
 fn node_at(node: &Node, index: usize) -> Option<&Node> {
     if index <= 0 {
         return Some(node);
@@ -234,13 +193,16 @@ fn node_at(node: &Node, index: usize) -> Option<&Node> {
         }
     }
 }
-pub fn swap_nodes( first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
+
+/// Scambia due nodi tra alberi diversi
+pub fn swap_nodes(first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
     let first_swap = node_at(&first, n_first).unwrap().clone();
     let second_swap = node_at(second, n_second).unwrap().clone();
     first.insert_subtree(n_first, Box::new(second_swap));
     second.insert_subtree(n_second, Box::new(first_swap));
 }
 
+/// Calcola ricorsivamente la profondità dell'albero
 fn calc_depth(node: &Node, d: usize) -> usize {
     match node {
         Node::Constant(_) | Node::Variable(_, _) => { return d; },
