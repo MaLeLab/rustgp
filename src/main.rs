@@ -2,10 +2,11 @@ mod nodes;
 mod evo;
 mod nodes_trait;
 
+use std::env::var;
 use anyhow::Result;
 use rand::prelude::*;
 use crate::nodes::Node;
-use crate::evo::{crossover, mutate, ramped_half_and_half};
+use crate::evo::{crossover, mutate, ramped_half_and_half, Variables};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
@@ -53,7 +54,10 @@ fn main() -> Result<()> {
         vec![0.49, 0.67, 8.71],
     ];
 
-
+    let variables: Variables = Variables{
+        indices: vec![0,1],
+        names: Some(vec!["x".parse()?, "y".parse()?])
+    };
 
     println!("🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
     println!("👥 Dimensione popolazione: {}", population_size);
@@ -64,14 +68,14 @@ fn main() -> Result<()> {
     let init_pb = ProgressBar::new(population_size as u64);
     init_pb.set_style(
         ProgressStyle::with_template(
-            "🔬 Creazione popolazione: [{wide_bar:.cyan/blue}] {pos}/{len} individui ({eta})"
+            "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})"
         )?
         .progress_chars("█▉▊▋▌▍▎▏ ")
     );
 
     let mut population: Vec<Node> = Vec::with_capacity(population_size);
     for i in 0..population_size {
-        let individual = ramped_half_and_half(&mut rng, 2, 5);
+        let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
         population.push(individual);
         init_pb.inc(1);
     }
@@ -83,7 +87,7 @@ fn main() -> Result<()> {
     let pb = ProgressBar::new(generations as u64);
     pb.set_style(
         ProgressStyle::with_template(
-            "🧬 Gen: {pos:>3}/{len} [{wide_bar:.green/red}] Best: {msg} | Tempo: {elapsed_precise}"
+            "🧬 Gen: {pos:>3}/{len} [{bar:40.green/red}] Best: {msg} | Tempo: {elapsed_precise}"
         )?
         .progress_chars("██▇▆▅▄▃▂  ")
     );
@@ -95,7 +99,7 @@ fn main() -> Result<()> {
     for generation in 0..generations {
         // Valutazione popolazione
         for (index, individual) in population.iter_mut().enumerate() {
-            let fitness = evaluate_individual(individual, &data);
+            let fitness = evaluate_individual(individual, &data, 2);
             fitness_scores.push((index, fitness));
         }
         
@@ -136,10 +140,10 @@ fn main() -> Result<()> {
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, population_size);
                 let mut individual = population[selected].clone();
-                individual = mutate(&mut rng, &mut individual);
+                individual = mutate(&mut rng, &mut individual, &variables);
                 new_population.push(individual);
             } else {
-                let individual = ramped_half_and_half(&mut rng, 2, 5);
+                let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
                 new_population.push(individual);
             }
             
@@ -152,7 +156,7 @@ fn main() -> Result<()> {
         let mut combined_fitness: Vec<(usize, f64)> = combined_population
             .iter_mut()
             .enumerate()
-            .map(|(idx, individual)| (idx, evaluate_individual(individual, &data)))
+            .map(|(idx, individual)| (idx, evaluate_individual(individual, &data, 2)))
             .collect();
         
         combined_fitness.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
@@ -199,12 +203,12 @@ fn tournament(mut rng: &mut ThreadRng, pop_size: usize) -> usize {
     selected
 }
 
-fn evaluate_individual(individual: &mut Node, data: &Vec<Vec<f64>>) -> f64 {
+fn evaluate_individual(individual: &mut Node, data: &Vec<Vec<f64>>, y_index: usize) -> f64 {
     let results = individual.eval_batch(data);
 
     let mut total_error = 0.0;
     for (i, &value) in results.iter().enumerate() {
-        let target = data[i][2];
+        let target = data[i][y_index];
         total_error += (value - target).powi(2);
     }
     if f64::is_nan(total_error) {
