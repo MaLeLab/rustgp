@@ -1,68 +1,85 @@
 mod nodes;
 mod evo;
 mod nodes_trait;
+mod dataset;
 
 use std::env::var;
-use anyhow::Result;
+use anyhow::{Result, Context};
 use rand::prelude::*;
 use crate::nodes::Node;
 use crate::evo::{crossover, mutate, ramped_half_and_half, Variables};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
-
+use std::path::PathBuf;
+use crate::dataset::{detect_separator, read_data_file};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
 #[command(about = "Genetic Programming per Symbolic Regression")]
 struct Args {
-    /// Dimensione della popolazione
-    #[arg(long, default_value_t = 500)]
+    #[arg(short, long)]
+    dataset: PathBuf,
+    #[arg(short = 'v', long, value_delimiter = ',')]
+    variables: Vec<usize>,
+    #[arg(short, long)]
+    target: usize,
+    #[arg(short = 'H', long)]
+    header: bool,
+    #[arg(short, long)]
+    separator: Option<char>,
+    #[arg(short = 'p', long, default_value_t = 500)]
     pop: usize,
-
-    /// Numero di generazioni
-    #[arg(long, default_value_t = 200)]
+    #[arg(short = 'g', long, default_value_t = 200)]
     generations: usize,
 }
+
+
 fn main() -> Result<()> {
     let args = Args::parse();
+    
+    // Validazione argomenti
+    if args.variables.is_empty() {
+        return Err(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables"));
+    }
+    
+    // Determina il separatore
+    let separator = args.separator.unwrap_or_else(|| detect_separator(&args.dataset));
+    
+    println!("📂 Lettura file: {}", args.dataset.display());
+    println!("🔧 Separatore: {}", match separator {
+        '\t' => "TAB".to_string(),
+        ',' => "COMMA".to_string(),
+        _ => format!("'{}'", separator)
+    });
+    println!("📋 Header: {}", if args.header { "sì" } else { "no" });
+    println!("📊 Colonne variabili: {:?}", args.variables);
+    println!("🎯 Colonna target: {}", args.target);
+    
+    // Carica i dati
+    let (data, variable_names) = read_data_file(
+        &args.dataset,
+        separator,
+        args.header,
+        &args.variables,
+        args.target
+    )?;
+    
     let population_size = args.pop;
     let generations = args.generations;
 
     let start_time = Instant::now();
     let mut rng = rand::rng();
-    let data = vec![
-        vec![0.12, 0.92, 30.06],
-        vec![0.55, 0.56, 8.01],
-        vec![0.95, 0.73, 4.80],
-        vec![0.74, 1.00, 5.69],
-        vec![0.79, 0.68, 5.67],
-        vec![0.53, 0.89, 7.86],
-        vec![0.97, 0.85, 4.64],
-        vec![0.35, 0.84, 11.42],
-        vec![0.92, 0.54, 5.08],
-        vec![0.78, 0.71, 5.70],
-        vec![0.81, 0.39, 5.72],
-        vec![0.22, 0.29, 19.25],
-        vec![0.68, 0.93, 6.22],
-        vec![0.95, 0.72, 4.83],
-        vec![0.37, 0.38, 11.70],
-        vec![0.01, 0.53, 559.05],
-        vec![0.54, 0.42, 8.21],
-        vec![0.12, 0.48, 32.63],
-        vec![0.35, 0.97, 11.27],
-        vec![0.49, 0.67, 8.71],
-    ];
 
-    let variables: Variables = Variables{
-        indices: vec![0,1],
-        names: Some(vec!["x".parse()?, "y".parse()?])
+    // Crea la struttura Variables con i nomi se disponibili
+    let variables = Variables {
+        indices: (0..args.variables.len()).collect(),
+        names: variable_names,
     };
 
-    println!("🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
+    println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
     println!("👥 Dimensione popolazione: {}", population_size);
     println!("🔄 Generazioni: {}", generations);
-
 
     // Barra di progresso per la creazione della popolazione iniziale
     let init_pb = ProgressBar::new(population_size as u64);
@@ -95,11 +112,14 @@ fn main() -> Result<()> {
     let mut fitness_scores: Vec<(usize, f64)> = Vec::new();
     let mut best_fitness = f64::INFINITY;
     let mut best_individual = String::new();
+    
+    // L'indice della colonna target nei dati è sempre l'ultimo (dopo le variabili)
+    let target_index = args.variables.len();
 
     for generation in 0..generations {
         // Valutazione popolazione
         for (index, individual) in population.iter_mut().enumerate() {
-            let fitness = evaluate_individual(individual, &data, 2);
+            let fitness = evaluate_individual(individual, &data, target_index);
             fitness_scores.push((index, fitness));
         }
         
@@ -128,13 +148,13 @@ fn main() -> Result<()> {
         let mut new_population: Vec<Node> = Vec::with_capacity(population_size);
 
         while new_population.len() < population_size {
-            let what:f64 = rng.random();
+            let what: f64 = rng.random();
             if what < 0.8 {
                 let selected_first = tournament(&mut rng, population_size);
                 let selected_second = tournament(&mut rng, population_size);
                 let mut first = population[selected_first].clone();
                 let mut second = population[selected_second].clone();
-                let (first_offspring,second_offspring) = crossover(&mut rng, &mut first, &mut second);
+                let (first_offspring, second_offspring) = crossover(&mut rng, &mut first, &mut second);
                 new_population.push(first_offspring);
                 new_population.push(second_offspring);
             } else if what < 0.97 {
@@ -146,7 +166,6 @@ fn main() -> Result<()> {
                 let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
                 new_population.push(individual);
             }
-            
         }
 
         // Combina popolazioni e seleziona i migliori
@@ -156,7 +175,7 @@ fn main() -> Result<()> {
         let mut combined_fitness: Vec<(usize, f64)> = combined_population
             .iter_mut()
             .enumerate()
-            .map(|(idx, individual)| (idx, evaluate_individual(individual, &data, 2)))
+            .map(|(idx, individual)| (idx, evaluate_individual(individual, &data, target_index)))
             .collect();
         
         combined_fitness.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
