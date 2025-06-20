@@ -138,16 +138,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (vect_data, target)
     };
 
-    let mut population: Vec<Individual> = Vec::with_capacity(population_size);
-    for i in 0..population_size {
-        let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
-        #[cfg(not(feature = "vectorized"))]
-        let fitness = evaluate_individual(&individual, &data, target_index);
-        #[cfg(feature = "vectorized")]
-        let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec);
-        population.push(Individual{tree: individual, fitness: Some(fitness)});
-        init_pb.inc(1);
-    }
+    let mut population: Vec<Individual> = (0..population_size)
+        .into_par_iter()
+        .map(|_| {
+            let thread_seed = seed.wrapping_add(rayon::current_thread_index().unwrap_or(0) as u64);
+            let mut thread_rng = StdRng::seed_from_u64(thread_seed);
+
+            let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables);
+
+            #[cfg(not(feature = "vectorized"))]
+            let fitness = evaluate_individual(&individual, &data, target_index);
+            #[cfg(feature = "vectorized")]
+            let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec);
+
+            init_pb.inc(1);
+            Individual {
+                tree: individual,
+                fitness: Some(fitness),
+            }
+        })
+        .collect();
     population_sort(&mut population);
 
     init_pb.finish_with_message("✅ Popolazione iniziale creata!");
@@ -209,15 +219,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
-        for (index, ind) in new_population.iter_mut().enumerate() {
+        new_population.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
             #[cfg(not(feature = "vectorized"))]
             let fitness = evaluate_individual(individual, &data, target_index);
             #[cfg(feature = "vectorized")]
             let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec);
             ind.fitness = Some(fitness);
-        }
-        
+        });
+
+
         let mut combined_population = population.clone();
         population_sort(&mut combined_population);
         population = combined_population[..population_size].to_vec();
