@@ -4,7 +4,6 @@ mod nodes_trait;
 mod dataset;
 
 use std::collections::HashSet;
-use std::io;
 use anyhow::{Result, Context};
 use rand::prelude::*;
 use nodes::{Node, ScalarEval, VectorizedEval, get_cache_hit_ratio};
@@ -13,14 +12,15 @@ use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
 use std::path::PathBuf;
+#[cfg(feature = "vectorized")]
 use ndarray::{Array2, ArrayView2};
 use dataset::{detect_separator, read_data_file};
 use rayon::prelude::*;
+#[cfg(feature = "vectorized")]
 use crate::nodes::vectorized::vectorize_data;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-
-
+use crate::nodes::EvaluationContext;
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -44,6 +44,10 @@ struct Args {
     cores: Option<usize>,
     #[arg(long)]
     seed: Option<u64>,
+    #[arg(short = 'r' , long, value_delimiter = ':', help = "Range di valori per le righe di training (default: tutti)")]
+    range: Option<Vec<usize>>,
+    #[arg(short = 'v', long, value_delimiter = ':', help = "Valori di validazione (default: tutti)")]
+    validation: Option<Vec<usize>>,
 }
 
 #[derive(Clone)]
@@ -102,7 +106,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     let population_size = args.pop;
     let generations = args.generations;
+    let range = args.range.unwrap_or([0,data.len()-1].to_vec());
+    let vrange = args.validation.unwrap_or([0,data.len()-1].to_vec());
+    if range[0] > range[1] || range[1] >= data.len() || range.len() != 2 {
+        return Err(Box::from(anyhow::anyhow!("Range di valori non valido")));   
+    }
+    if vrange[0] > vrange[1] || vrange[1] >= data.len() || vrange.len() != 2 {
+        return Err(Box::from(anyhow::anyhow!("Range di validazione non valido")));  
+    }
+    let training = data[range[0]..range[1]].to_vec();
+    let validation = data[vrange[0]..vrange[1]].to_vec();
 
+    println!("📊 Righe di training: {}", training.len());
+    println!("📚 Addestramento da {} a {}", range[0], range[1]);
+    println!("📊 Righe di validazione: {}", validation.len());
+    println!("👌 Validazione da {} a {}", vrange[0], vrange[1]);
     let start_time = Instant::now();
 
     let seed = args.seed.unwrap_or_else(|| {
@@ -135,9 +153,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(feature = "vectorized")]
     let (vect_data, target_vec) = {
-        let vect_data = vectorize_data(&data)?;
-        let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        let vect_data = vectorize_data(&training)?;
+        let target = training.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
         (vect_data, target)
+    };
+    #[cfg(feature = "vectorized")]
+    let (vect_validation, target_validation_vec) = {
+        let vect_validation = vectorize_data(&validation)?;
+        let target = validation.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        (vect_validation, target)
     };
     let mut population: Vec<Individual> = Vec::with_capacity(population_size);
     let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -152,9 +176,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables);
 
                 #[cfg(not(feature = "vectorized"))]
-                let fitness = evaluate_individual(&individual, &data, target_index);
+                let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training);
                 #[cfg(feature = "vectorized")]
-                let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec);
+                let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
 
                 // init_pb.inc(1);
                 Individual {
@@ -193,26 +217,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?
         .progress_chars("██▇▆▅▄▃▂  ")
     );
-
-    //let mut fitness_scores: Vec<(usize, f64)> = Vec::new();
+    
     let mut best_fitness = f64::INFINITY;
     let mut best_individual = String::new();
 
 
     for generation in 0..generations {
         let current_best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
+        #[cfg(not(feature = "vectorized"))]
+        let best_validation = evaluate_individual(&population[0].tree, &validation, target_index, EvaluationContext::Validation);
+        #[cfg(feature = "vectorized")]
+        let best_validation = evaluate_individual_vectorized(&population[0].tree, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
         if current_best_fitness < best_fitness {
             best_fitness = current_best_fitness;
             best_individual = population[0].tree.describe();
         }
-        
-        let fitness_display = if best_fitness == f64::INFINITY {
-            "∞".to_string()
-        } else if best_fitness > 1e6 {
-            format!("{:.2e}", best_fitness)
-        } else {
-            format!("{:.4}", best_fitness)
-        };
+
+        let fitness_display = format_fitness_value(best_fitness);
+        let fitness_val_display = format_fitness_value(best_validation);
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -247,15 +269,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         new_population.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
             #[cfg(not(feature = "vectorized"))]
-            let fitness = evaluate_individual(individual, &data, target_index);
+            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training);
             #[cfg(feature = "vectorized")]
-            let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec);
+            let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
             ind.fitness = Some(fitness);
         });
 
         let cache_ratio = get_cache_hit_ratio();
         let diversity = calculate_diversity(&population);
-        pb.set_message(format!("{} | Cache: {:.1}% | Div: {:.1}%", fitness_display, cache_ratio, diversity));
+        pb.set_message(format!("{} | {} | Cache: {:.1}% | Div: {:.1}%", fitness_display, fitness_val_display, cache_ratio, diversity));
         pb.set_position(generation as u64);
         seen_hashes.clear();
 
@@ -264,34 +286,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         combined_population.extend(new_population);
         population_sort(&mut combined_population);
         population = combined_population[..population_size].to_vec();
-        // let mut input = String::new();
-        // io::stdin().read_line(&mut input).unwrap();
 
     }
     
-    pb.finish_with_message(format!("Finale: {}", 
-        if best_fitness == f64::INFINITY {
-            "∞".to_string()
-        } else if best_fitness > 1e6 {
-            format!("{:.2e}", best_fitness)
-        } else {
-            format!("{:.4}", best_fitness)
-        }
+    let best_individual = &population[0].tree;
+    let best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
+    #[cfg(not(feature = "vectorized"))]
+    let best_validation = evaluate_individual(&best_individual, &validation, target_index, EvaluationContext::Validation);
+    #[cfg(feature = "vectorized")]
+    let best_validation = evaluate_individual_vectorized(&best_individual, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
+    pb.finish_with_message(format!("Finale training: {} | Finale validation : {}", 
+        format_fitness_value(best_fitness),
+        format_fitness_value(best_validation)
     ));
     
     let total_time = start_time.elapsed();
     let final_diversity = calculate_diversity(&population);
     println!("\n🎯 === RISULTATI FINALI ===");
     println!("⏱️  Tempo totale: {:.2?}", total_time);
-    println!("🏆 Migliore fitness: {}", 
-        if best_fitness == f64::INFINITY {
-            "∞".to_string()
-        } else {
-            format!("{:.6}", best_fitness)
-        }
-    );
+    println!("🏆 Migliore fitness: {}", format_fitness_value(best_fitness));
+    println!("🏆 Migliore validation: {}", format_fitness_value(best_validation));
     println!("🌈 Diversità finale: {:.1}%", final_diversity);
-    println!("🧮 Migliore individuo: {}", best_individual);
+    println!("🧮 Migliore individuo: {}", best_individual.describe());
 
     Ok(())
 }
@@ -326,6 +342,17 @@ fn calculate_diversity(population: &Vec<Individual>) -> f64 {
     diversity_percentage
 }
 
+fn format_fitness_value(value: f64) -> String {
+    if value == f64::INFINITY {
+        "∞".to_string()
+    } else if value > 1e6 {
+        format!("{:.2e}", value)
+    } else {
+        format!("{:.4}", value)
+    }
+}
+
+
 
 fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     let hash = tree.calculate_hash();
@@ -336,8 +363,8 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     true
 }
 #[cfg(not(feature = "vectorized"))]
-fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize) -> f64 {
-    let results = individual.eval_batch(data);
+fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, context: EvaluationContext) -> f64 {
+    let results = individual.eval_batch(data, context);
 
     let mut total_error = 0.0;
     for (i, &value) in results.iter().enumerate() {
@@ -351,8 +378,8 @@ fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize) 
 }
 
 #[cfg(feature = "vectorized")]
-fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>) -> f64 {
-    let results = individual.eval_batch_vectorized(data.view());
+fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>, context: EvaluationContext) -> f64 {
+    let results = individual.eval_batch_vectorized(data.view(), context);
 
     let mut total_error = 0.0;
     for (i, &value) in results.iter().enumerate() {

@@ -1,60 +1,18 @@
-use crate::nodes::cache::{create_scalar_cache_key, get_scalar_cache, put_scalar_cache};
+use crate::nodes::cache::{create_scalar_cache_key, get_scalar_cache, put_scalar_cache, EvaluationContext};
 use super::core::Node;
 
 pub trait ScalarEval {
     // fn eval(&self, data: &[f64]) -> f64;
-    fn eval_batch(&self, data: &[Vec<f64>]) -> Vec<f64>;
-    fn eval_cached(&self, data: &[f64]) -> f64;
+    fn eval_batch(&self, data: &[Vec<f64>], context: EvaluationContext) -> Vec<f64>;
+    fn eval_cached(&self, data: &[f64], context: EvaluationContext) -> f64;
 
 }
 
 impl ScalarEval for Node {
-    // fn eval(&self, data: &[f64]) -> f64 {
-    //     match self {
-    //         Node::Constant(val) => *val,
-    //         Node::Variable(index, _name) => {
-    //             data.get(*index).expect("Indice variabile fuori limite").clone()
-    //         },
-    //         Node::Sum(left, right) => left.eval(data) + right.eval(data),
-    //         Node::Sub(left, right) => left.eval(data) - right.eval(data),
-    //         Node::Mul(left, right) => left.eval(data) * right.eval(data),
-    //         Node::Div(left, right) => {
-    //             let denominator = right.eval(data);
-    //             if denominator.abs() < f64::EPSILON {
-    //                 f64::INFINITY
-    //             } else {
-    //                 left.eval(data) / denominator
-    //             }
-    //         },
-    //         Node::Cos(node) => node.eval(data).cos(),
-    //         Node::Sin(node) => node.eval(data).sin(),
-    //         Node::Exp(node) => node.eval(data).exp(),
-    //         Node::Log(node) => {
-    //             let val = node.eval(data);
-    //             if val <= 0.0 {
-    //                 f64::NEG_INFINITY
-    //             } else {
-    //                 val.ln()
-    //             }
-    //         },
-    //         Node::Pow(left, right) => left.eval(data).powf(right.eval(data)),
-    //         Node::Sqrt(node) => {
-    //             let val = node.eval(data);
-    //             if val < 0.0 {
-    //                 f64::NAN
-    //             } else {
-    //                 val.sqrt()
-    //             }
-    //         },
-    //         Node::Abs(node) => node.eval(data).abs(),
-    //         Node::Min(left, right) => f64::min(left.eval(data), right.eval(data)),
-    //         Node::Max(left, right) => f64::max(left.eval(data), right.eval(data)),
-    //     }
-    // }
 
-    fn eval_cached(&self, data: &[f64]) -> f64 {
+    fn eval_cached(&self, data: &[f64], context: EvaluationContext) -> f64 {
         let node_hash = self.calculate_hash();
-        let cache_key = create_scalar_cache_key(node_hash, data);
+        let cache_key = create_scalar_cache_key(context, node_hash, data);
 
         // Controlla se il risultato è già in cache
         if let Some(cached_result) = get_scalar_cache(&cache_key) {
@@ -67,40 +25,40 @@ impl ScalarEval for Node {
             Node::Variable(index, _name) => {
                 data.get(*index).expect("Indice variabile fuori limite").clone()
             },
-            Node::Sum(left, right) => left.eval_cached(data) + right.eval_cached(data),
-            Node::Sub(left, right) => left.eval_cached(data) - right.eval_cached(data),
-            Node::Mul(left, right) => left.eval_cached(data) * right.eval_cached(data),
+            Node::Sum(left, right) => left.eval_cached(data, context) + right.eval_cached(data, context),
+            Node::Sub(left, right) => left.eval_cached(data, context) - right.eval_cached(data, context),
+            Node::Mul(left, right) => left.eval_cached(data, context) * right.eval_cached(data, context),
             Node::Div(left, right) => {
-                let denominator = right.eval_cached(data);
+                let denominator = right.eval_cached(data, context);
                 if denominator.abs() < f64::EPSILON {
                     f64::INFINITY
                 } else {
-                    left.eval_cached(data) / denominator
+                    left.eval_cached(data, context) / denominator
                 }
             },
-            Node::Cos(node) => node.eval_cached(data).cos(),
-            Node::Sin(node) => node.eval_cached(data).sin(),
-            Node::Exp(node) => node.eval_cached(data).exp(),
+            Node::Cos(node) => node.eval_cached(data, context).cos(),
+            Node::Sin(node) => node.eval_cached(data, context).sin(),
+            Node::Exp(node) => node.eval_cached(data, context).exp(),
             Node::Log(node) => {
-                let val = node.eval_cached(data);
+                let val = node.eval_cached(data, context);
                 if val <= 0.0 {
                     f64::NEG_INFINITY
                 } else {
                     val.ln()
                 }
             },
-            Node::Pow(left, right) => left.eval_cached(data).powf(right.eval_cached(data)),
+            Node::Pow(left, right) => left.eval_cached(data, context).powf(right.eval_cached(data, context)),
             Node::Sqrt(node) => {
-                let val = node.eval_cached(data);
+                let val = node.eval_cached(data, context);
                 if val < 0.0 {
                     f64::NAN
                 } else {
                     val.sqrt()
                 }
             },
-            Node::Abs(node) => node.eval_cached(data).abs(),
-            Node::Min(left, right) => f64::min(left.eval_cached(data), right.eval_cached(data)),
-            Node::Max(left, right) => f64::max(left.eval_cached(data), right.eval_cached(data)),
+            Node::Abs(node) => node.eval_cached(data, context).abs(),
+            Node::Min(left, right) => f64::min(left.eval_cached(data, context), right.eval_cached(data, context)),
+            Node::Max(left, right) => f64::max(left.eval_cached(data, context), right.eval_cached(data, context)),
         };
         // Per le foglie, non ha senso usare la cache
         if self.is_leaf() {
@@ -112,8 +70,8 @@ impl ScalarEval for Node {
     }
 
 
-    fn eval_batch(&self, data: &[Vec<f64>]) -> Vec<f64> {
+    fn eval_batch(&self, data: &[Vec<f64>], evaluation_context: EvaluationContext) -> Vec<f64> {
         data.iter().map(|row| self.eval_cached
-        (row)).collect()
+        (row, evaluation_context)).collect()
     }
 }

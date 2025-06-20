@@ -4,28 +4,35 @@ use lru::LruCache;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EvaluationContext {
+    Training,
+    Validation,
+    Test,
+    General,
+}
+
 // Cache globale LRU per la valutazione scalare
-static SCALAR_CACHE: Lazy<Mutex<LruCache<(u64, Vec<u64>), f64>>> = Lazy::new(|| {
-    // Capacità di 10000 elementi nella cache
+static SCALAR_CACHE: Lazy<Mutex<LruCache<(EvaluationContext, u64, Vec<u64>), f64>>> = Lazy::new(|| {
     Mutex::new(LruCache::new(NonZeroUsize::new(100000).unwrap()))
 });
 
 // Cache globale LRU per la valutazione vettorizzata
-static VECTOR_CACHE: Lazy<Mutex<LruCache<(u64, u64), ndarray::Array1<f64>>>> = Lazy::new(|| {
-    // Capacità di 1000 elementi nella cache (i risultati vettoriali sono più grandi)
+static VECTOR_CACHE: Lazy<Mutex<LruCache<(EvaluationContext,u64, u64), ndarray::Array1<f64>>>> = Lazy::new(|| {
+    // Capacità maggiore (i risultati vettoriali sono più grandi)
     Mutex::new(LruCache::new(NonZeroUsize::new(10000).unwrap()))
 });
 static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
 static CACHE_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
 /// Crea una chiave per la cache scalare basata sull'hash del nodo e sui dati
-pub fn create_scalar_cache_key(node_hash: u64, data: &[f64]) -> (u64, Vec<u64>) {
+pub fn create_scalar_cache_key(context: EvaluationContext, node_hash: u64, data: &[f64]) -> (EvaluationContext, u64, Vec<u64>) {
     let data_hash: Vec<u64> = data.iter().map(|&x| x.to_bits()).collect();
-    (node_hash, data_hash)
+    (context, node_hash, data_hash)
 }
 
 /// Crea una chiave per la cache vettoriale basata sull'hash del nodo e sui dati
-pub fn create_vector_cache_key(node_hash: u64, data: &ndarray::ArrayView2<f64>) -> (u64, u64) {
+pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64, data: &ndarray::ArrayView2<f64>) -> (EvaluationContext, u64, u64) {
     use std::hash::{Hash, Hasher};
     use std::collections::hash_map::DefaultHasher;
 
@@ -36,11 +43,11 @@ pub fn create_vector_cache_key(node_hash: u64, data: &ndarray::ArrayView2<f64>) 
     }
     let data_hash = hasher.finish();
 
-    (node_hash, data_hash)
+    (context, node_hash, data_hash)
 }
 
 /// Ottiene un valore dalla cache scalare
-pub fn get_scalar_cache(key: &(u64, Vec<u64>)) -> Option<f64> {
+pub fn get_scalar_cache(key: &(EvaluationContext, u64, Vec<u64>)) -> Option<f64> {
     increment_cache_request();
     let result = SCALAR_CACHE.lock().ok()?.get(key).copied();
     if result.is_some() {
@@ -51,14 +58,14 @@ pub fn get_scalar_cache(key: &(u64, Vec<u64>)) -> Option<f64> {
 
 
 /// Inserisce un valore nella cache scalare
-pub fn put_scalar_cache(key: (u64, Vec<u64>), value: f64) {
+pub fn put_scalar_cache(key: (EvaluationContext, u64, Vec<u64>), value: f64) {
     if let Ok(mut cache) = SCALAR_CACHE.lock() {
         cache.put(key, value);
     }
 }
 
 /// Ottiene un valore dalla cache vettoriale
-pub fn get_vector_cache(key: &(u64, u64)) -> Option<ndarray::Array1<f64>> {
+pub fn get_vector_cache(key: &(EvaluationContext, u64, u64)) -> Option<ndarray::Array1<f64>> {
     increment_cache_request();
     let result = VECTOR_CACHE.lock().ok()?.get(key).cloned();
     if result.is_some() {
@@ -69,19 +76,22 @@ pub fn get_vector_cache(key: &(u64, u64)) -> Option<ndarray::Array1<f64>> {
 
 
 /// Inserisce un valore nella cache vettoriale
-pub fn put_vector_cache(key: (u64, u64), value: ndarray::Array1<f64>) {
+pub fn put_vector_cache(key: (EvaluationContext, u64, u64), value: ndarray::Array1<f64>) {
     if let Ok(mut cache) = VECTOR_CACHE.lock() {
         cache.put(key, value);
     }
 }
 
 /// Pulisce entrambe le cache
-pub fn clear_caches() {
+pub fn clear_caches(context: EvaluationContext) {
     if let Ok(mut cache) = SCALAR_CACHE.lock() {
-        cache.clear();
+        cache.iter().filter(|(k, _)| k.0 == context).map(|(k, _)| k.clone()).collect::<Vec<_>>()
+            .into_iter().for_each(|key| { cache.pop(&key); });
     }
+
     if let Ok(mut cache) = VECTOR_CACHE.lock() {
-        cache.clear();
+        cache.iter().filter(|(k, _)| k.0 == context).map(|(k, _)| k.clone()).collect::<Vec<_>>()
+            .into_iter().for_each(|key| { cache.pop(&key); });
     }
 }
 

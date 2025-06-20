@@ -12,5 +12,5 @@ pub use core::{count_nodes, swap_nodes};
 // Re-export dei trait
 pub use eval::ScalarEval;
 pub use vectorized::VectorizedEval;
-pub use cache::{clear_caches, scalar_cache_stats, vector_cache_stats, get_cache_hit_ratio};
+pub use cache::{clear_caches, scalar_cache_stats, vector_cache_stats, get_cache_hit_ratio, EvaluationContext};
 
