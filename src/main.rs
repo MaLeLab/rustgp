@@ -213,11 +213,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             format!("{:.4}", best_fitness)
         };
-        let cache_ratio = get_cache_hit_ratio();
-        let diversity = calculate_diversity(&population);
-        pb.set_message(format!("{} | Cache: {:.1}% | Div: {:.1}%", fitness_display, cache_ratio, diversity));
-        pb.set_position(generation as u64);
-        
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -247,7 +242,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
                 new_population.push(Individual{tree: individual, fitness: None});
             }
-            seen_hashes.clear();
         }
 
         new_population.par_iter_mut().for_each(|ind| {
@@ -259,8 +253,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ind.fitness = Some(fitness);
         });
 
+        let cache_ratio = get_cache_hit_ratio();
+        let diversity = calculate_diversity(&population);
+        pb.set_message(format!("{} | Cache: {:.1}% | Div: {:.1}%", fitness_display, cache_ratio, diversity));
+        pb.set_position(generation as u64);
+        seen_hashes.clear();
+
 
         let mut combined_population = population.clone();
+        combined_population.extend(new_population);
         population_sort(&mut combined_population);
         population = combined_population[..population_size].to_vec();
         // let mut input = String::new();
