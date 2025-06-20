@@ -17,6 +17,7 @@ use rayon::prelude::*;
 use crate::nodes::vectorized::vectorize_data;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
+use std::thread;
 
 
 #[derive(Parser)]
@@ -43,6 +44,11 @@ struct Args {
     seed: Option<u64>,
 }
 
+#[derive(Clone)]
+struct Individual {
+    tree: Node,
+    fitness: Option<f64>,
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
@@ -57,10 +63,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => available_cores,
     };
 
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(cores_to_use)
-        .build_global()
-        .context("Errore nella configurazione del thread pool")?;
+    // rayon::ThreadPoolBuilder::new()
+    //     .num_threads(cores_to_use)
+    //     .build_global()
+    //     .context("Errore nella configurazione del thread pool")?;
 
     println!("🖥️  Core disponibili: {}", available_cores);
     println!("⚡ Core utilizzati: {}", cores_to_use);
@@ -90,21 +96,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let generations = args.generations;
 
     let start_time = Instant::now();
-    let mut rng = match args.seed {
-        Some(seed_value) => {
-            println!("🎲 Seed utilizzato: {}", seed_value);
-            StdRng::seed_from_u64(seed_value)
-        },
-        None => {
-            println!("🎲 Seed casuale");
-            StdRng::from_os_rng()
-        }
-    };
+
+    let seed = args.seed.unwrap_or_else(|| {
+        let random_seed = 12345u64; // Usa un seed fisso se non specificato
+        println!("🎲 Seed fisso (non specificato): {}", random_seed);
+        random_seed
+    });
+
+    println!("🎲 Seed utilizzato: {}", seed);
+
+    let mut rng = StdRng::seed_from_u64(seed);
     
     let variables = Variables {
         indices: (0..args.variables.len()).collect(),
         names: variable_names,
     };
+    let target_index = args.variables.len();
 
     println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
     println!("👥 Dimensione popolazione: {}", population_size);
@@ -118,12 +125,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .progress_chars("█▉▊▋▌▍▎▏ ")
     );
 
-    let mut population: Vec<Node> = Vec::with_capacity(population_size);
+    let initial_seeds: Vec<u64> = (0..population_size)
+        .map(|_| rng.next_u64())
+        .collect();
+
+    let mut population: Vec<Individual> = Vec::with_capacity(population_size);
     for i in 0..population_size {
-        let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
-        population.push(individual);
+        let mut local_rng = StdRng::seed_from_u64(initial_seeds[i]);
+
+        let individual = ramped_half_and_half(&mut local_rng, 2, 5, &variables);
+        #[cfg(not(feature = "vectorized"))]
+        let fitness = evaluate_individual(&individual, &data, target_index);
+        #[cfg(feature = "vectorized")]
+        let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec);
+        population.push(Individual{tree: individual, fitness: Some(fitness)});
         init_pb.inc(1);
     }
+    population_sort(&mut population);
+
     init_pb.finish_with_message("✅ Popolazione iniziale creata!");
 
     println!("\n🚀 === INIZIO EVOLUZIONE ===");
@@ -136,37 +155,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .progress_chars("██▇▆▅▄▃▂  ")
     );
 
-    let mut fitness_scores: Vec<(usize, f64)> = Vec::new();
+    //let mut fitness_scores: Vec<(usize, f64)> = Vec::new();
     let mut best_fitness = f64::INFINITY;
     let mut best_individual = String::new();
-    
-    let target_index = args.variables.len();
+
+    #[cfg(feature = "vectorized")]
+    let (vect_data, target_vec) = {
+        let vect_data = vectorize_data(&data)?;
+        let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        (vect_data, target)
+    };
+
 
     for generation in 0..generations {
 
-        // for (index, individual) in population.iter_mut().enumerate() {
-        //     let fitness = evaluate_individual(individual, &data, target_index);
-        //     // let vect_data = vectorize_data(&data)?;
-        //     // let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
-        //     // let fitness = evaluate_individual_vectorized(individual, vect_data, &target);
-        //     fitness_scores.push((index, fitness));
-        // }
-        fitness_scores = population
-            .par_iter_mut()
-            .enumerate()
-            .map(|(index, individual)| {
-                let fitness = evaluate_individual(individual, &data, target_index);
-                (index, fitness)
-            })
-            .collect();
 
-
-        fitness_scores.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-        
-        let current_best_fitness = fitness_scores[0].1;
+        // fitness_scores = population
+        //     .par_iter_mut()
+        //     .enumerate()
+        //     .map(|(index, individual)| {
+        //         let fitness = evaluate_individual(individual, &data, target_index);
+        //         (index, fitness)
+        //     })
+        //     .collect();
+        let current_best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
         if current_best_fitness < best_fitness {
             best_fitness = current_best_fitness;
-            best_individual = population[fitness_scores[0].0].describe();
+            best_individual = population[0].tree.describe();
         }
         
         let fitness_display = if best_fitness == f64::INFINITY {
@@ -179,49 +194,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         
         pb.set_message(format!("{}", fitness_display));
         pb.set_position(generation as u64);
+        
 
-
-        let mut new_population: Vec<Node> = Vec::with_capacity(population_size);
+        let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
 
         while new_population.len() < population_size {
             let what: f64 = rng.random();
             if what < 0.8 {
                 let selected_first = tournament(&mut rng, population_size);
                 let selected_second = tournament(&mut rng, population_size);
-                let mut first = population[selected_first].clone();
-                let mut second = population[selected_second].clone();
+                let mut first = population[selected_first].tree.clone();
+                let mut second = population[selected_second].tree.clone();
                 let (first_offspring, second_offspring) = crossover(&mut rng, &mut first, &mut second);
-                new_population.push(first_offspring);
-                new_population.push(second_offspring);
+                new_population.push(Individual{tree: first_offspring, fitness: None});
+                new_population.push(Individual{tree: second_offspring, fitness: None});
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, population_size);
-                let mut individual = population[selected].clone();
+                let mut individual = population[selected].tree.clone();
                 individual = mutate(&mut rng, &mut individual, &variables);
-                new_population.push(individual);
+                new_population.push(Individual{tree: individual, fitness: None});
             } else {
                 let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
-                new_population.push(individual);
+                new_population.push(Individual{tree: individual, fitness: None});
             }
+        }
+
+        for (index, ind) in new_population.iter_mut().enumerate() {
+            let individual = &ind.tree;
+            #[cfg(not(feature = "vectorized"))]
+            let fitness = evaluate_individual(individual, &data, target_index);
+            #[cfg(feature = "vectorized")]
+            let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec);
+            ind.fitness = Some(fitness);
         }
         
         let mut combined_population = population.clone();
-        combined_population.extend(new_population);
-        
-        let mut combined_fitness: Vec<(usize, f64)> = combined_population
-            .iter_mut()
-            .enumerate()
-            .map(|(idx, individual)| (idx, evaluate_individual(individual, &data, target_index)))
-            .collect();
-        
-        combined_fitness.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-        
-        population = combined_fitness
-            .iter()
-            .take(population_size)
-            .map(|(idx, _)| combined_population[*idx].clone())
-            .collect();
-
-        fitness_scores.clear();
+        population_sort(&mut combined_population);
+        population = combined_population[..population_size].to_vec();
     }
     
     pb.finish_with_message(format!("Finale: {}", 
@@ -249,6 +258,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn population_sort(population: &mut Vec<Individual>) {
+    population.sort_by(|a, b| {
+        let fitness_cmp = a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal);
+        if fitness_cmp == std::cmp::Ordering::Equal {
+            a.tree.describe().len().cmp(&b.tree.describe().len())
+        } else {
+            fitness_cmp
+        }
+    });
+}
+
 fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     let mut nums: Vec<usize> = (0..pop_size).collect();
     nums.shuffle(&mut rng);
@@ -256,7 +276,8 @@ fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     selected
 }
 
-fn evaluate_individual(individual: &mut Node, data: &Vec<Vec<f64>>, y_index: usize) -> f64 {
+#[cfg(not(feature = "vectorized"))]
+fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize) -> f64 {
     let results = individual.eval_batch(data);
 
     let mut total_error = 0.0;
@@ -270,7 +291,8 @@ fn evaluate_individual(individual: &mut Node, data: &Vec<Vec<f64>>, y_index: usi
     total_error
 }
 
-fn evaluate_individual_vectorized(individual: &mut Node, data: Array2<f64>, target: &Vec<f64>) -> f64 {
+#[cfg(feature = "vectorized")]
+fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>) -> f64 {
     let results = individual.eval_batch_vectorized(data.view());
 
     let mut total_error = 0.0;

@@ -1,7 +1,6 @@
 
 use rand::Rng;
 use crate::nodes::{count_nodes, swap_nodes, Node, NodeBox, NodeType};
-use crate::nodes_trait::variable;
 
 const NODE_TYPES: &[NodeType] = &[
     NodeType::Sum, NodeType::Sub, NodeType::Mul, NodeType::Div,
