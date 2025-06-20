@@ -1,6 +1,5 @@
 mod nodes;
 mod evo;
-mod nodes_trait;
 mod dataset;
 
 use std::collections::HashSet;
@@ -112,7 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(Box::from(anyhow::anyhow!("Range di valori non valido")));   
     }
     if vrange[0] > vrange[1] || vrange[1] >= data.len() || vrange.len() != 2 {
-        return Err(Box::from(anyhow::anyhow!("Range di validazione non valido")));  
+        return Err(Box::from(anyhow::anyhow!("Range di validazione non valido")));
     }
     let training = data[range[0]..range[1]].to_vec();
     let validation = data[vrange[0]..vrange[1]].to_vec();
@@ -204,7 +203,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     population_sort(&mut population);
 
-    init_pb.finish_with_message("✅ Popolazione iniziale creata!");
+    init_pb.finish_with_message("✅ Popolazione iniziale creata!\n");
     let initial_diversity = calculate_diversity(&population);
     println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
 
@@ -217,7 +216,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?
         .progress_chars("██▇▆▅▄▃▂  ")
     );
-    
+
     let mut best_fitness = f64::INFINITY;
     let mut best_individual = String::new();
 
@@ -288,14 +287,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         population = combined_population[..population_size].to_vec();
 
     }
-    
+
     let best_individual = &population[0].tree;
     let best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
     #[cfg(not(feature = "vectorized"))]
     let best_validation = evaluate_individual(&best_individual, &validation, target_index, EvaluationContext::Validation);
     #[cfg(feature = "vectorized")]
     let best_validation = evaluate_individual_vectorized(&best_individual, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
-    pb.finish_with_message(format!("Finale training: {} | Finale validation : {}", 
+    pb.finish_with_message(format!("Finale training: {} | Finale validation : {}",
         format_fitness_value(best_fitness),
         format_fitness_value(best_validation)
     ));
