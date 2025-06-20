@@ -1,3 +1,5 @@
+use std::hash::{Hash, Hasher};
+use std::collections::hash_map::DefaultHasher;
 pub type NodeBox = Box<Node>;
 
 #[derive(Clone)]
@@ -26,6 +28,13 @@ pub enum NodeType {
 }
 
 impl Node {
+    /// Calcola l'hash del nodo basato sulla sua rappresentazione testuale
+    pub fn calculate_hash(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.describe().hash(&mut hasher);
+        hasher.finish()
+    }
+
     /// Descrizione testuale del nodo
     pub fn describe(&self) -> String {
         match self {

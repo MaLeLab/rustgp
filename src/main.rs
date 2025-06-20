@@ -5,7 +5,7 @@ mod dataset;
 
 use anyhow::{Result, Context};
 use rand::prelude::*;
-use nodes::{Node, ScalarEval, VectorizedEval};
+use nodes::{Node, ScalarEval, VectorizedEval, get_cache_hit_ratio};
 use evo::{crossover, mutate, ramped_half_and_half, Variables};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
@@ -17,7 +17,7 @@ use rayon::prelude::*;
 use crate::nodes::vectorized::vectorize_data;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use std::thread;
+
 
 
 #[derive(Parser)]
@@ -69,10 +69,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => available_cores,
     };
 
-    // rayon::ThreadPoolBuilder::new()
-    //     .num_threads(cores_to_use)
-    //     .build_global()
-    //     .context("Errore nella configurazione del thread pool")?;
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(cores_to_use)
+        .build_global()
+        .context("Errore nella configurazione del thread pool")?;
 
     println!("🖥️  Core disponibili: {}", available_cores);
     println!("⚡ Core utilizzati: {}", cores_to_use);
@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pb = ProgressBar::new(generations as u64);
     pb.set_style(
         ProgressStyle::with_template(
-            "🧬 Gen: {pos:>3}/{len} [{bar:40.green/red}] Best: {msg} | Tempo: {elapsed_precise}"
+            "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}"
         )?
         .progress_chars("██▇▆▅▄▃▂  ")
     );
@@ -168,16 +168,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 
     for generation in 0..generations {
-
-
-        // fitness_scores = population
-        //     .par_iter_mut()
-        //     .enumerate()
-        //     .map(|(index, individual)| {
-        //         let fitness = evaluate_individual(individual, &data, target_index);
-        //         (index, fitness)
-        //     })
-        //     .collect();
         let current_best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
         if current_best_fitness < best_fitness {
             best_fitness = current_best_fitness;
@@ -191,8 +181,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             format!("{:.4}", best_fitness)
         };
-        
-        pb.set_message(format!("{}", fitness_display));
+        let cache_ratio = get_cache_hit_ratio();
+        pb.set_message(format!("{} | Cache: {:.1}%", fitness_display, cache_ratio));
         pb.set_position(generation as u64);
         
 
