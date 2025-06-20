@@ -83,7 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🎯 Colonna target: {}", args.target);
 
 
-    let (data, variable_names) = read_data_file(
+    let (data, _) = read_data_file(
         &args.dataset,
         separator,
         args.header,
@@ -222,7 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for generation in 0..generations {
         test_trees.par_iter_mut().for_each(|ind| {
             let individual = &ind;
-            let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
+            evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
         });
         pb.set_position(generation as u64);
     }
@@ -234,7 +234,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for generation in 0..generations {
         test_trees.par_iter_mut().for_each(|ind| {
             let individual = &ind;
-            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training);
+            evaluate_individual(individual, &training, target_index, EvaluationContext::Training);
         });
         pb.set_position(generation as u64);
     }
