@@ -51,6 +51,12 @@ struct Individual {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "vectorized")]
+    println!("🚀 Modalità vettorizzata attivata");
+
+    #[cfg(not(feature = "vectorized"))]
+    println!("📊 Modalità standard attivata");
+
     let args = Args::parse();
     
     if args.variables.is_empty() {
@@ -125,15 +131,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .progress_chars("█▉▊▋▌▍▎▏ ")
     );
 
-    let initial_seeds: Vec<u64> = (0..population_size)
-        .map(|_| rng.next_u64())
-        .collect();
+    #[cfg(feature = "vectorized")]
+    let (vect_data, target_vec) = {
+        let vect_data = vectorize_data(&data)?;
+        let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        (vect_data, target)
+    };
 
     let mut population: Vec<Individual> = Vec::with_capacity(population_size);
     for i in 0..population_size {
-        let mut local_rng = StdRng::seed_from_u64(initial_seeds[i]);
-
-        let individual = ramped_half_and_half(&mut local_rng, 2, 5, &variables);
+        let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
         #[cfg(not(feature = "vectorized"))]
         let fitness = evaluate_individual(&individual, &data, target_index);
         #[cfg(feature = "vectorized")]
@@ -158,13 +165,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     //let mut fitness_scores: Vec<(usize, f64)> = Vec::new();
     let mut best_fitness = f64::INFINITY;
     let mut best_individual = String::new();
-
-    #[cfg(feature = "vectorized")]
-    let (vect_data, target_vec) = {
-        let vect_data = vectorize_data(&data)?;
-        let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
-        (vect_data, target)
-    };
 
 
     for generation in 0..generations {
