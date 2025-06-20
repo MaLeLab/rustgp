@@ -3,6 +3,8 @@ mod evo;
 mod nodes_trait;
 mod dataset;
 
+use std::collections::HashSet;
+use std::io;
 use anyhow::{Result, Context};
 use rand::prelude::*;
 use nodes::{Node, ScalarEval, VectorizedEval, get_cache_hit_ratio};
@@ -137,30 +139,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let target = data.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
         (vect_data, target)
     };
+    let mut population: Vec<Individual> = Vec::with_capacity(population_size);
+    let mut seen_hashes: HashSet<u64> = HashSet::new();
 
-    let mut population: Vec<Individual> = (0..population_size)
-        .into_par_iter()
-        .map(|_| {
-            let thread_seed = seed.wrapping_add(rayon::current_thread_index().unwrap_or(0) as u64);
-            let mut thread_rng = StdRng::seed_from_u64(thread_seed);
+    while population.len() < population_size {
+        let mut candidates: Vec<Individual> = (0..population_size*5)
+            .into_par_iter()
+            .map(|_| {
+                let thread_seed = seed.wrapping_add(rayon::current_thread_index().unwrap_or(0) as u64);
+                let mut thread_rng = StdRng::seed_from_u64(thread_seed);
 
-            let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables);
+                let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables);
 
-            #[cfg(not(feature = "vectorized"))]
-            let fitness = evaluate_individual(&individual, &data, target_index);
-            #[cfg(feature = "vectorized")]
-            let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec);
+                #[cfg(not(feature = "vectorized"))]
+                let fitness = evaluate_individual(&individual, &data, target_index);
+                #[cfg(feature = "vectorized")]
+                let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec);
 
-            init_pb.inc(1);
-            Individual {
-                tree: individual,
-                fitness: Some(fitness),
+                // init_pb.inc(1);
+                Individual {
+                    tree: individual,
+                    fitness: Some(fitness),
+                }
+            })
+            .collect();
+
+        for candidate in candidates {
+            if population.len() >= population_size {
+                break;
             }
-        })
-        .collect();
+
+            let hash = candidate.tree.calculate_hash();
+            if !seen_hashes.contains(&hash) {
+                seen_hashes.insert(hash);
+                population.push(candidate);
+                init_pb.inc(1);
+            }
+        }
+    }
+    
     population_sort(&mut population);
 
     init_pb.finish_with_message("✅ Popolazione iniziale creata!");
+    let initial_diversity = calculate_diversity(&population);
+    println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
 
     println!("\n🚀 === INIZIO EVOLUZIONE ===");
     
@@ -192,11 +214,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             format!("{:.4}", best_fitness)
         };
         let cache_ratio = get_cache_hit_ratio();
-        pb.set_message(format!("{} | Cache: {:.1}%", fitness_display, cache_ratio));
+        let diversity = calculate_diversity(&population);
+        pb.set_message(format!("{} | Cache: {:.1}% | Div: {:.1}%", fitness_display, cache_ratio, diversity));
         pb.set_position(generation as u64);
         
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
+        let mut seen_hashes: HashSet<u64> = HashSet::new();
 
         while new_population.len() < population_size {
             let what: f64 = rng.random();
@@ -206,17 +230,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
                 let (first_offspring, second_offspring) = crossover(&mut rng, &mut first, &mut second);
-                new_population.push(Individual{tree: first_offspring, fitness: None});
-                new_population.push(Individual{tree: second_offspring, fitness: None});
+                if is_new(&first_offspring, &mut seen_hashes) {
+                    new_population.push(Individual{tree: first_offspring, fitness: None});
+                }
+                if is_new(&second_offspring, &mut seen_hashes) {
+                    new_population.push(Individual{tree: second_offspring, fitness: None});
+                }
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, population_size);
                 let mut individual = population[selected].tree.clone();
                 individual = mutate(&mut rng, &mut individual, &variables);
-                new_population.push(Individual{tree: individual, fitness: None});
+                if is_new(&individual, &mut seen_hashes) {
+                    new_population.push(Individual{tree: individual, fitness: None});   
+                }
             } else {
                 let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
                 new_population.push(Individual{tree: individual, fitness: None});
             }
+            seen_hashes.clear();
         }
 
         new_population.par_iter_mut().for_each(|ind| {
@@ -232,6 +263,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut combined_population = population.clone();
         population_sort(&mut combined_population);
         population = combined_population[..population_size].to_vec();
+        // let mut input = String::new();
+        // io::stdin().read_line(&mut input).unwrap();
+
     }
     
     pb.finish_with_message(format!("Finale: {}", 
@@ -245,6 +279,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ));
     
     let total_time = start_time.elapsed();
+    let final_diversity = calculate_diversity(&population);
     println!("\n🎯 === RISULTATI FINALI ===");
     println!("⏱️  Tempo totale: {:.2?}", total_time);
     println!("🏆 Migliore fitness: {}", 
@@ -254,6 +289,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             format!("{:.6}", best_fitness)
         }
     );
+    println!("🌈 Diversità finale: {:.1}%", final_diversity);
     println!("🧮 Migliore individuo: {}", best_individual);
 
     Ok(())
@@ -277,6 +313,27 @@ fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     selected
 }
 
+fn calculate_diversity(population: &Vec<Individual>) -> f64 {
+    let mut unique_hashes = HashSet::new();
+
+    for individual in population {
+        let hash = individual.tree.calculate_hash();
+        unique_hashes.insert(hash);
+    }
+
+    let diversity_percentage = (unique_hashes.len() as f64 / population.len() as f64) * 100.0;
+    diversity_percentage
+}
+
+
+fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
+    let hash = tree.calculate_hash();
+    if seen_hashes.contains(&hash) {
+        return false;
+    }
+    seen_hashes.insert(hash);
+    true
+}
 #[cfg(not(feature = "vectorized"))]
 fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize) -> f64 {
     let results = individual.eval_batch(data);

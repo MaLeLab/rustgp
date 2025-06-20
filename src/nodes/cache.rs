@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 // Cache globale LRU per la valutazione scalare
 static SCALAR_CACHE: Lazy<Mutex<LruCache<(u64, Vec<u64>), f64>>> = Lazy::new(|| {
     // Capacità di 10000 elementi nella cache
-    Mutex::new(LruCache::new(NonZeroUsize::new(10000).unwrap()))
+    Mutex::new(LruCache::new(NonZeroUsize::new(100000).unwrap()))
 });
 
 // Cache globale LRU per la valutazione vettorizzata
 static VECTOR_CACHE: Lazy<Mutex<LruCache<(u64, u64), ndarray::Array1<f64>>>> = Lazy::new(|| {
     // Capacità di 1000 elementi nella cache (i risultati vettoriali sono più grandi)
-    Mutex::new(LruCache::new(NonZeroUsize::new(1000).unwrap()))
+    Mutex::new(LruCache::new(NonZeroUsize::new(10000).unwrap()))
 });
 static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
 static CACHE_REQUESTS: AtomicU64 = AtomicU64::new(0);
