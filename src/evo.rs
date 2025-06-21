@@ -19,7 +19,7 @@ fn grow(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables) -> 
         return random_leaf(rng, variables)
     }
     if rng.random_bool(0.5) {
-        let (n,a) = random_node(&mut rand::rng());
+        let (n,a) = random_node(rng);
         let mut children:Vec<NodeBox> = Vec::new();
         for _ in 0..a {
             let node = NodeBox::new(full(rng, depth+1, max, variables));
@@ -35,7 +35,7 @@ fn full(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables) -> 
     if depth > max {
         return random_leaf(rng, variables)
     }
-    let (n,a) = random_node(&mut rand::rng());
+    let (n,a) = random_node(rng);
     let mut chidlren:Vec<NodeBox> = Vec::new();
     for _ in 0..a {
         let node = NodeBox::new(full(rng, depth+1, max, variables));

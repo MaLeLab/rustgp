@@ -168,17 +168,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     while population.len() < population_size {
         let mut candidates: Vec<Individual> = (0..population_size*5)
             .into_par_iter()
-            .map(|_| {
-                let thread_seed = seed.wrapping_add(rayon::current_thread_index().unwrap_or(0) as u64);
+            .map(|i| {
+                let thread_seed = seed.wrapping_add(i as u64);
                 let mut thread_rng = StdRng::seed_from_u64(thread_seed);
-
+        
                 let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables);
-
+        
                 #[cfg(not(feature = "vectorized"))]
                 let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training);
                 #[cfg(feature = "vectorized")]
                 let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
-
+        
                 // init_pb.inc(1);
                 Individual {
                     tree: individual,
@@ -186,7 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             })
             .collect();
-
+        
         for candidate in candidates {
             if population.len() >= population_size {
                 break;
