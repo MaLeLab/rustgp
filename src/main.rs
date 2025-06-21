@@ -19,7 +19,7 @@ use rayon::prelude::*;
 use crate::nodes::vectorized::vectorize_data;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use crate::nodes::EvaluationContext;
+use crate::nodes::{EvaluationContext, NodeType};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -47,6 +47,8 @@ struct Args {
     range: Option<Vec<usize>>,
     #[arg(short = 'w', long, value_delimiter = ':', help = "Valori di validazione (default: tutti)")]
     validation: Option<Vec<usize>>,
+    #[arg(short = 'f', long, value_delimiter = ',', help = "Function set personalizzato (es: sum,mul,sin,cos)")]
+    fset: Option<Vec<String>>,
 }
 
 #[derive(Clone)]
@@ -67,6 +69,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.variables.is_empty() {
         return Err(Box::from(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables")));
     }
+
+    let fset = match &args.fset {
+        Some(fset_strings) => {
+            let parsed_fset = parse_function_set(fset_strings)?;
+            println!("🔧 Function set personalizzato: {:?}", parsed_fset);
+            Some(parsed_fset)
+        },
+        None => {
+            println!("🔧 Function set: completo (default)");
+            None
+        }
+    };
 
     let available_cores = num_cpus::get();
     let cores_to_use = match args.cores {
@@ -172,7 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let thread_seed = seed.wrapping_add(i as u64);
                 let mut thread_rng = StdRng::seed_from_u64(thread_seed);
         
-                let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables);
+                let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables, fset.as_deref());
         
                 #[cfg(not(feature = "vectorized"))]
                 let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training);
@@ -203,7 +217,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     population_sort(&mut population);
 
-    init_pb.finish_with_message("✅ Popolazione iniziale creata!\n");
+    init_pb.finish_and_clear();
+    println!("✅ Popolazione iniziale creata!");
     let initial_diversity = calculate_diversity(&population);
     println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
 
@@ -255,12 +270,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, population_size);
                 let mut individual = population[selected].tree.clone();
-                individual = mutate(&mut rng, &mut individual, &variables);
+                individual = mutate(&mut rng, &mut individual, &variables, fset.as_deref());
                 if is_new(&individual, &mut seen_hashes) {
                     new_population.push(Individual{tree: individual, fitness: None});   
                 }
             } else {
-                let individual = ramped_half_and_half(&mut rng, 2, 5, &variables);
+                let individual = ramped_half_and_half(&mut rng, 2, 5, &variables, fset.as_deref());
                 new_population.push(Individual{tree: individual, fitness: None});
             }
         }
@@ -389,4 +404,37 @@ fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: 
         total_error = f64::INFINITY;
     }
     total_error
+}
+
+fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn std::error::Error>> {
+    let mut function_set = Vec::new();
+
+    for func_name in fset_strings {
+        let node_type = match func_name.to_lowercase().as_str() {
+            "sum" | "add" | "+" => NodeType::Sum,
+            "sub" | "subtract" | "-" => NodeType::Sub,
+            "mul" | "multiply" | "*" => NodeType::Mul,
+            "div" | "divide" | "/" => NodeType::Div,
+            "pow" | "power" | "^" => NodeType::Pow,
+            "min" => NodeType::Min,
+            "max" => NodeType::Max,
+            "cos" | "cosine" => NodeType::Cos,
+            "sin" | "sine" => NodeType::Sin,
+            "exp" | "exponential" => NodeType::Exp,
+            "log" | "logarithm" => NodeType::Log,
+            "sqrt" | "square_root" => NodeType::Sqrt,
+            "abs" | "absolute" => NodeType::Abs,
+            _ => return Err(Box::from(anyhow::anyhow!("Funzione non riconosciuta: {}", func_name))),
+        };
+
+        if !function_set.contains(&node_type) {
+            function_set.push(node_type);
+        }
+    }
+
+    if function_set.is_empty() {
+        return Err(Box::from(anyhow::anyhow!("Il function set non può essere vuoto")));
+    }
+
+    Ok(function_set)
 }

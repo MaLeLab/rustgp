@@ -14,15 +14,15 @@ pub struct Variables{
     pub(crate) names: Option<Vec<String>>
 }
 
-fn grow(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables) -> Node {
+fn grow(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
     if depth > max {
         return random_leaf(rng, variables)
     }
     if rng.random_bool(0.5) {
-        let (n,a) = random_node(rng);
+        let (n,a) = random_node(rng, fset);
         let mut children:Vec<NodeBox> = Vec::new();
         for _ in 0..a {
-            let node = NodeBox::new(full(rng, depth+1, max, variables));
+            let node = NodeBox::new(full(rng, depth+1, max, variables, fset));
             children.push(node);
         }
         create_node_from_type(n, children)
@@ -31,29 +31,29 @@ fn grow(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables) -> 
     }
 }
 
-fn full(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables) -> Node {
+fn full(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
     if depth > max {
         return random_leaf(rng, variables)
     }
-    let (n,a) = random_node(rng);
+    let (n,a) = random_node(rng, fset);
     let mut chidlren:Vec<NodeBox> = Vec::new();
     for _ in 0..a {
-        let node = NodeBox::new(full(rng, depth+1, max, variables));
+        let node = NodeBox::new(full(rng, depth+1, max, variables, fset));
         chidlren.push(node);
     }
     create_node_from_type(n, chidlren)
 }
-pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max:usize, variables: &Variables) -> Node {
+pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max:usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
     let d = rng.random_range(min..=max);
     if rng.random_bool(0.5) {
-        grow(rng,1, d, variables)
+        grow(rng,1, d, variables, fset)
     } else {
-        full(rng,1, d, variables)
+        full(rng,1, d, variables, fset)
     }
 }
 
-pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables) -> Node{
-    let spawned = grow(rng, 1, 3, variables);
+pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>) -> Node{
+    let spawned = grow(rng, 1, 3, variables, fset);
     let node_count = count_nodes(node);
     if node_count < 2 {
         return spawned;       
@@ -88,10 +88,11 @@ pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node) -> (No
     (first.clone(), second.clone())
 }
 
-fn random_node(rng: &mut impl Rng) -> (NodeType, usize) {
+fn random_node(rng: &mut impl Rng, available: Option<&[NodeType]>) -> (NodeType, usize) {
 
-    let choice = rng.random_range(0..NODE_TYPES.len());
-    let node_type = &NODE_TYPES[choice];
+    let fst = available.unwrap_or(NODE_TYPES);
+    let choice = rng.random_range(0..fst.len());
+    let node_type = &fst[choice];
 
     let arity = match node_type {
         NodeType::Sum | NodeType::Sub | NodeType::Mul | NodeType::Div |

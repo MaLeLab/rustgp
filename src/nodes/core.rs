@@ -21,7 +21,8 @@ pub enum Node {
     Max(NodeBox, NodeBox),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
+#[derive(PartialEq)]
 pub enum NodeType {
     Sum, Sub, Mul, Div, Pow, Min, Max,
     Cos, Sin, Exp, Log, Sqrt, Abs,
