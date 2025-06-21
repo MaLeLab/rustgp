@@ -234,7 +234,61 @@ cargo run --release --features vectorized --
 - LRU caching reduces redundant computations
 - Progress tracking provides real-time feedback during evolution
 
-## Error Handling
-The library uses for comprehensive error handling, providing detailed error messages and proper error propagation throughout the evolution process. `anyhow`
+## Roadmap & TODO List
+
+### ✅ Completed Features
+- ✔️ **LRU Cache** - Performance optimization with intelligent caching
+- ✔️ **Vectorized Operations** - SIMD support when available
+- ✔️ **Multi-threading** - Full parallelization with Rayon
+- ✔️ **Population Diversity** - Metrics to monitor genetic diversity
+- ✔️ **Training/Validation Split** - Automatic data separation for validation
+- ✔️ **Custom Variable Names** - Support for descriptive variable labels
+- ✔️ **Fixed Seed** - Complete experiment reproducibility
+- ✔️ **Customizable Function Set** - Granular control over available mathematical operations
+
+### 🚧 In Development
+- 🔄 **Memory Optimization** - Reducing memory usage for large datasets
+
+### 📋 Planned Features
+
+#### 🎯 High Priority
+- ❌ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II/SPEA2)
+- ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
+- ❌ **Early Stopping** - Automatic termination based on convergence criteria
+- ❌ **Model Export** - Export models to standard formats (ONNX, JSON, C++)
+
+#### 🔧 Technical Improvements
+- ❌ **GPU Acceleration** - CUDA/OpenCL support for GPU computation
+- ❌ **Distributed Computing** - Distributed execution on clusters
+- ❌ **Advanced Crossover Operators** - More sophisticated crossover operators
+- ❌ **Adaptive Parameters** - Evolutionary parameters that adapt dynamically
+- ❌ **Constraint Handling** - Support for solution constraints
+
+#### 📊 Analysis and Visualization
+- ❌ **Real-time Plotting** - Live charts of evolution progress
+- ❌ **Population Analytics** - In-depth population analysis
+
+#### 🛠️ Usability and Integration
+- ❌ **Configuration Files** - YAML/JSON configuration file support
+- ❌ **REST API** - REST API for web service integration
+
+#### 🎨 Alternative Interfaces
+- ❌ **Web Interface** - Web interface for non-technical users
+- ❌ **TUI (Terminal UI)** - Advanced terminal user interface
+
+### 📝 Contributions Welcome
+The following areas are particularly suitable for external contributions:
+- 🤝 **Additional Mathematical Functions** (special functions, logical operators)
+- 🤝 **Input/Output Formats** (HDF5, Parquet, Arrow)
+- 🤝 **Documentation and Tutorials** (examples, detailed guides)
+- 🤝 **Testing and Benchmarking** (test cases, reference datasets)
+
+### 🐛 Known Issues and Limitations
+- ⚠️ **Memory Leaks** - Investigate potential memory leaks in very long runs
+- ⚠️ **Cross-platform Testing** - More extensive testing on Windows and macOS
+
+---
+
+
 ## License
 This project is licensed under the MIT License - see the LICENSE file for details.
