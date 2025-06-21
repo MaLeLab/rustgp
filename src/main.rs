@@ -57,7 +57,7 @@ struct Individual {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "vectorized")]
-    println!("🚀 Modalità vettorizzata attivata");
+    println!("🚀 Modalità vettorizzata attivata!");
 
     #[cfg(not(feature = "vectorized"))]
     println!("📊 Modalità standard attivata");
@@ -273,6 +273,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
             ind.fitness = Some(fitness);
         });
+
 
         let cache_ratio = get_cache_hit_ratio();
         let diversity = calculate_diversity(&population);

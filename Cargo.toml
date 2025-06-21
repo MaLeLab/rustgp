@@ -19,7 +19,7 @@ default = []
 vectorized = []
 
 [[bin]]
-name = "main"
+name = "rustgp"
 path = "src/main.rs"
 
 [[bin]]
