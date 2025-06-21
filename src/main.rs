@@ -45,7 +45,7 @@ struct Args {
     seed: Option<u64>,
     #[arg(short = 'r' , long, value_delimiter = ':', help = "Range di valori per le righe di training (default: tutti)")]
     range: Option<Vec<usize>>,
-    #[arg(short = 'v', long, value_delimiter = ':', help = "Valori di validazione (default: tutti)")]
+    #[arg(short = 'w', long, value_delimiter = ':', help = "Valori di validazione (default: tutti)")]
     validation: Option<Vec<usize>>,
 }
 
