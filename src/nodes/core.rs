@@ -237,3 +237,20 @@ fn calc_depth(node: &Node, d: usize) -> usize {
         }
     }
 }
+
+pub fn dominates(first_objectives: &Vec<f64>, second_objectives: &Vec<f64>) -> bool {
+    assert_eq!(first_objectives.len(), second_objectives.len());
+    if first_objectives.len() == 1 && second_objectives.len() == 1 {
+        return first_objectives[0] < second_objectives[0];
+    }
+
+    let mut is_dominating = false;
+    for i in 0..first_objectives.len() {
+        if first_objectives[i] < second_objectives[i] {
+            is_dominating = true;
+        } else if  second_objectives[i] < first_objectives[i] {
+            return false;
+        }
+    }
+    is_dominating
+}

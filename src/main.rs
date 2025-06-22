@@ -5,7 +5,7 @@ mod dataset;
 use std::collections::HashSet;
 use anyhow::{Result, Context};
 use rand::prelude::*;
-use nodes::{Node, ScalarEval, VectorizedEval, get_cache_hit_ratio};
+use nodes::{Node, ScalarEval, VectorizedEval, EvaluationContext, NodeType, get_cache_hit_ratio, dominates};
 use evo::{crossover, mutate, ramped_half_and_half, Variables};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
@@ -19,7 +19,6 @@ use rayon::prelude::*;
 use crate::nodes::vectorized::vectorize_data;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use crate::nodes::{EvaluationContext, NodeType};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -54,7 +53,7 @@ struct Args {
 #[derive(Clone)]
 struct Individual {
     tree: Node,
-    fitness: Option<f64>,
+    fitness: Option<Vec<f64>>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -192,8 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training);
                 #[cfg(feature = "vectorized")]
                 let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
-        
-                // init_pb.inc(1);
+                
                 Individual {
                     tree: individual,
                     fitness: Some(fitness),
@@ -214,8 +212,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    
-    population_sort(&mut population);
+
+    population_pareto_sort(&mut population);
 
     init_pb.finish_and_clear();
     println!("✅ Popolazione iniziale creata!");
@@ -232,23 +230,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .progress_chars("██▇▆▅▄▃▂  ")
     );
 
-    let mut best_fitness = f64::INFINITY;
-    let mut best_individual = String::new();
+    let worst_fitness = vec![f64::INFINITY];
 
 
     for generation in 0..generations {
-        let current_best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
+        let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         #[cfg(not(feature = "vectorized"))]
         let best_validation = evaluate_individual(&population[0].tree, &validation, target_index, EvaluationContext::Validation);
         #[cfg(feature = "vectorized")]
         let best_validation = evaluate_individual_vectorized(&population[0].tree, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
-        if current_best_fitness < best_fitness {
-            best_fitness = current_best_fitness;
-            best_individual = population[0].tree.describe();
-        }
 
         let fitness_display = format_fitness_value(best_fitness);
-        let fitness_val_display = format_fitness_value(best_validation);
+        let fitness_val_display = format_fitness_value(&best_validation);
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -299,20 +292,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let mut combined_population = population.clone();
         combined_population.extend(new_population);
-        population_sort(&mut combined_population);
+        population_pareto_sort(&mut combined_population);
         population = combined_population[..population_size].to_vec();
 
     }
 
     let best_individual = &population[0].tree;
-    let best_fitness = population[0].fitness.unwrap_or(f64::INFINITY);
+    let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
     #[cfg(not(feature = "vectorized"))]
     let best_validation = evaluate_individual(&best_individual, &validation, target_index, EvaluationContext::Validation);
     #[cfg(feature = "vectorized")]
     let best_validation = evaluate_individual_vectorized(&best_individual, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
     pb.finish_with_message(format!("Finale training: {} | Finale validation : {}",
         format_fitness_value(best_fitness),
-        format_fitness_value(best_validation)
+        format_fitness_value(&best_validation)
     ));
     
     let total_time = start_time.elapsed();
@@ -320,7 +313,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n🎯 === RISULTATI FINALI ===");
     println!("⏱️  Tempo totale: {:.2?}", total_time);
     println!("🏆 Migliore fitness: {}", format_fitness_value(best_fitness));
-    println!("🏆 Migliore validation: {}", format_fitness_value(best_validation));
+    println!("🏆 Migliore validation: {}", format_fitness_value(&best_validation));
     println!("🌈 Diversità finale: {:.1}%", final_diversity);
     println!("🧮 Migliore individuo: {}", best_individual.describe());
 
@@ -337,6 +330,39 @@ fn population_sort(population: &mut Vec<Individual>) {
         }
     });
 }
+
+fn population_pareto_sort(population: &mut Vec<Individual>) {
+    // Prima calcola i fronti di Pareto
+    let fronts = calculate_pareto_fronts(population);
+
+    let mut individual_to_front = std::collections::HashMap::new();
+    for (front_idx, front_indices) in fronts.iter().enumerate() {
+        for &individual_idx in front_indices {
+            let individual_hash = population[individual_idx].tree.calculate_hash();
+            individual_to_front.insert(individual_hash, front_idx);
+        }
+    }
+    
+    population.sort_by(|a, b| {
+        let a_hash = a.tree.calculate_hash();
+        let b_hash = b.tree.calculate_hash();
+
+        let a_front = individual_to_front.get(&a_hash).unwrap_or(&usize::MAX);
+        let b_front = individual_to_front.get(&b_hash).unwrap_or(&usize::MAX);
+        let front_cmp = a_front.cmp(b_front);
+
+        if front_cmp == std::cmp::Ordering::Equal {
+            let wf = vec![f64::INFINITY];
+            // A parità di fronte, ordina lessicograficamente
+            let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
+            let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
+            a_fitness.partial_cmp(&b_fitness).unwrap_or(std::cmp::Ordering::Equal)
+        } else {
+            front_cmp
+        }
+    });
+}
+
 
 fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     let mut nums: Vec<usize> = (0..pop_size).collect();
@@ -357,16 +383,22 @@ fn calculate_diversity(population: &Vec<Individual>) -> f64 {
     diversity_percentage
 }
 
-fn format_fitness_value(value: f64) -> String {
-    if value == f64::INFINITY {
-        "∞".to_string()
-    } else if value > 1e6 {
-        format!("{:.2e}", value)
-    } else {
-        format!("{:.4}", value)
-    }
-}
+fn format_fitness_value(value: &Vec<f64>) -> String {
+    let values = value.iter()
+        .map(|&x| {
+            if x == f64::INFINITY {
+                "∞".to_string()
+            } else if x > 1e6 {
+                format!("{:.2e}", x)
+            } else {
+                format!("{:.4}", x)
+            }
+        })
+        .collect::<Vec<String>>()
+        .join(",");
 
+    format!("[{}]", values)
+}
 
 
 fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
@@ -378,7 +410,7 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     true
 }
 #[cfg(not(feature = "vectorized"))]
-fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, context: EvaluationContext) -> f64 {
+fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, context: EvaluationContext) -> Vec<f64> {
     let results = individual.eval_batch(data, context);
 
     let mut total_error = 0.0;
@@ -389,11 +421,14 @@ fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, 
     if f64::is_nan(total_error) {
         total_error = f64::INFINITY;       
     }
-    total_error
+    let mut res = Vec::new();
+    res.push(total_error);
+    res.push(individual.describe().len() as f64);
+    res
 }
 
 #[cfg(feature = "vectorized")]
-fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>, context: EvaluationContext) -> f64 {
+fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>, context: EvaluationContext) -> Vec<f64> {
     let results = individual.eval_batch_vectorized(data.view(), context);
 
     let mut total_error = 0.0;
@@ -403,7 +438,10 @@ fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: 
     if f64::is_nan(total_error) {
         total_error = f64::INFINITY;
     }
-    total_error
+    let mut res = Vec::new();
+    res.push(total_error);
+    res.push(individual.describe().len() as f64);
+    res
 }
 
 fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn std::error::Error>> {
@@ -437,4 +475,52 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
     }
 
     Ok(function_set)
+}
+
+pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> {
+    let mut remaining_indices: Vec<usize> = (0..population.len()).collect();
+    let mut fronts = Vec::new();
+
+    while !remaining_indices.is_empty() {
+        let mut current_front_indices = Vec::new();
+        let mut to_remove = Vec::new();
+
+        for (i, &idx) in remaining_indices.iter().enumerate() {
+            let mut dominated = false;
+
+            if population[idx].fitness.is_none() {
+                continue;
+            }
+
+            for &other_idx in &remaining_indices {
+                if idx != other_idx {
+                    if let (Some(fitness_idx), Some(fitness_other)) =
+                        (&population[idx].fitness, &population[other_idx].fitness) {
+                        if dominates(fitness_other, fitness_idx) {
+                            dominated = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if !dominated {
+                current_front_indices.push(idx);
+                to_remove.push(i);
+            }
+        }
+
+        for &i in to_remove.iter().rev() {
+            remaining_indices.remove(i);
+        }
+
+        if !current_front_indices.is_empty() {
+            fronts.push(current_front_indices);
+        } else {
+            fronts.push(remaining_indices.clone());
+            break;
+        }
+    }
+
+    fronts
 }

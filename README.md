@@ -245,6 +245,7 @@ cargo run --release --features vectorized --
 - ✔️ **Custom Variable Names** - Support for descriptive variable labels
 - ✔️ **Fixed Seed** - Complete experiment reproducibility
 - ✔️ **Customizable Function Set** - Granular control over available mathematical operations
+- ✔️ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II) with Lexicographic order
 
 ### 🚧 In Development
 - 🔄 **Memory Optimization** - Reducing memory usage for large datasets
@@ -252,7 +253,6 @@ cargo run --release --features vectorized --
 ### 📋 Planned Features
 
 #### 🎯 High Priority
-- ❌ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II/SPEA2)
 - ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
 - ❌ **Early Stopping** - Automatic termination based on convergence criteria
 - ❌ **Model Export** - Export models to standard formats (ONNX, JSON, C++)
@@ -263,6 +263,7 @@ cargo run --release --features vectorized --
 - ❌ **Advanced Crossover Operators** - More sophisticated crossover operators
 - ❌ **Adaptive Parameters** - Evolutionary parameters that adapt dynamically
 - ❌ **Constraint Handling** - Support for solution constraints
+- ❌ **Multi-objective Sparsity** - Sparsity instead of Lexicographic sorting
 
 #### 📊 Analysis and Visualization
 - ❌ **Real-time Plotting** - Live charts of evolution progress
