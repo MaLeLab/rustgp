@@ -7,6 +7,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 
 - Tree-based genetic programming
 - Support for multiple mathematical operations (arithmetic, trigonometric, etc.)
+- Multiple fitness functions (MSE, MAE, R²)
 - Parallel execution using Rayon
 - Configurable evolution parameters
 - Variable handling with custom naming
@@ -27,11 +28,13 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header
 cargo run -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
 # Utilizzo di function set personalizzato
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum,mul,sin,cos
+# Utilizzo di funzione di fitness personalizzata
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
 ```
 
 ### Advanced Examples
 ```bash
-# Evoluzione con parametri personalizzati
+# Evoluzione con parametri personalizzati e fitness MSE (default)
 cargo run --
 --dataset experiments/housing.csv
 --variables 0,1,2,3,4
@@ -40,7 +43,8 @@ cargo run --
 --pop 1000
 --generations 500
 --cores 8
-# Utilizzo di seed fisso per riproducibilità con function set ristretto
+
+# Utilizzo di seed fisso con function set ristretto e fitness MAE
 cargo run --
 --dataset data/regression.csv
 --variables 0,1,2
@@ -50,8 +54,9 @@ cargo run --
 --pop 500
 --generations 300
 --fset sum,sub,mul,div
+--fitness mae
 
-# Specificare range di training e validazione con solo funzioni trigonometriche
+# Specificare range di training e validazione con fitness R²
 cargo run --
 --dataset data/large_dataset.csv
 --variables 0,1,2,3
@@ -62,24 +67,74 @@ cargo run --
 --pop 750
 --generations 400
 --fset sin,cos,exp,log
+--fitness rsquared
+
 
 ```
 ### Parameter Reference
 
 | Parameter | Short | Description | Default |
-|-----------|-------|-------------|---------|
-| `--dataset` | `-d`  | Path to the dataset file (CSV/TSV) | Required |
+| --- | --- | --- | --- |
+| `--dataset` | `-d` | Path to the dataset file (CSV/TSV) | Required |
 | `--variables` | `-v` | Column indices for input variables (comma-separated) | Required |
-| `--target` | `-t`  | Column index for target variable | Required |
-| `--header` | `-H`  | Dataset has header row | false |
-| `--separator` | `-s`  | Field separator character | Auto-detected |
-| `--pop` | `-p`  | Population size | 500 |
-| `--generations` | `-g`  | Number of generations | 200 |
-| `--cores` | `-c`  | Number of CPU cores to use | All available |
-| `--seed` |       | Random seed for reproducibility | Random |
-| `--range` | `-r`  | Training data range (start:end) | All data |
-| `--validation` | `-w`  | Validation data range (start:end) | All data |
+| `--target` | `-t` | Column index for target variable | Required |
+| `--header` | `-H` | Dataset has header row | false |
+| `--separator` | `-s` | Field separator character | Auto-detected |
+| `--pop` | `-p` | Population size | 500 |
+| `--generations` | `-g` | Number of generations | 200 |
+| `--cores` | `-c` | Number of CPU cores to use | All available |
+| `--seed` |  | Random seed for reproducibility | Random |
+| `--range` | `-r` | Training data range (start:end) | All data |
+| `--validation` | `-w` | Validation data range (start:end) | All data |
 | `--fset` | `-f` | Custom function set (comma-separated) | All functions |
+| `--fitness` |  | Fitness function type | default (MSE) |
+
+### Fitness Function Options
+The `--fitness` parameter allows you to select different fitness evaluation methods:
+**Available Fitness Functions:**
+- `default`, `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
+- `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
+- `rsquared`, `r2` - **R-squared** - Coefficient of determination (maximizes explained variance)
+
+**Fitness Function Characteristics:**
+``` bash
+# MSE (Mean Squared Error) - Sensibile agli outlier
+--fitness default
+--fitness mse
+
+# MAE (Mean Absolute Error) - Robusto agli outlier
+--fitness mae
+
+# R² (Coefficient of Determination) - Misura la varianza spiegata
+--fitness rsquared
+--fitness r2
+```
+**Examples with Different Fitness Functions:**
+``` bash
+# Regressione robusta agli outlier con MAE
+cargo run --
+--dataset noisy_data.csv
+--variables 0,1,2
+--target 3
+--header
+--fitness mae
+--pop 800
+--generations 300
+
+# Massimizzazione della varianza spiegata con R²
+cargo run --
+--dataset scientific_data.csv
+--variables 0,1,2,3,4
+--target 5
+--header
+--fitness rsquared
+--fset sum,mul,div,exp,log
+
+# Confronto di fitness functions per lo stesso dataset
+cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mse
+cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mae
+cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness rsquared
+```
 
 ### Function Set Options
 The `--fset` parameter allows you to restrict the available mathematical operations during evolution:
@@ -139,7 +194,7 @@ x1,x2,x3,target
 
 ### Real-world Examples
 ``` bash
-# Boston Housing Dataset con function set ottimizzato
+# Boston Housing Dataset con function set ottimizzato e fitness MSE
 cargo run --
 --dataset datasets/boston_housing.csv
 --variables 0,1,2,3,4,5,6,7,8,9,10,11,12
@@ -149,8 +204,9 @@ cargo run --
 --generations 500
 --cores 16
 --fset sum,sub,mul,div,sqrt,log
+--fitness mse
 
-# Iris Dataset con solo operazioni lineari
+# Iris Dataset con solo operazioni lineari e fitness MAE
 cargo run --
 --dataset datasets/iris.csv
 --variables 0,1,3
@@ -160,8 +216,9 @@ cargo run --
 --pop 300
 --generations 150
 --fset sum,sub,mul
+--fitness mae
 
-# Time Series con funzioni trigonometriche
+# Time Series con funzioni trigonometriche e fitness R²
 cargo run --
 --dataset data/stock_prices.csv
 --variables 1,2,3,4,5
@@ -173,6 +230,7 @@ cargo run --
 --pop 800
 --generations 400
 --fset sum,mul,sin,cos,exp
+--fitness rsquared
 ```
 
 
@@ -246,6 +304,8 @@ cargo run --release --features vectorized --
 - ✔️ **Fixed Seed** - Complete experiment reproducibility
 - ✔️ **Customizable Function Set** - Granular control over available mathematical operations
 - ✔️ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II) with Lexicographic order
+- ✔️ **Selectable Fitness Functions** - Multiple fitness evaluation methods (MSE, MAE, R²)
+
 
 ### 🚧 In Development
 - 🔄 **Memory Optimization** - Reducing memory usage for large datasets
