@@ -1,16 +1,20 @@
 mod nodes;
 mod evo;
 mod dataset;
+mod fitness;
 
 use std::collections::HashSet;
+use std::ops::Deref;
 use anyhow::{Result, Context};
 use rand::prelude::*;
 use nodes::{Node, ScalarEval, VectorizedEval, EvaluationContext, NodeType, get_cache_hit_ratio, dominates};
 use evo::{crossover, mutate, ramped_half_and_half, Variables};
+use fitness::*;
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
 use std::path::PathBuf;
+use std::sync::Arc;
 #[cfg(feature = "vectorized")]
 use ndarray::{Array2, ArrayView2};
 use dataset::{detect_separator, read_data_file};
@@ -48,6 +52,9 @@ struct Args {
     validation: Option<Vec<usize>>,
     #[arg(short = 'f', long, value_delimiter = ',', help = "Function set personalizzato (es: sum,mul,sin,cos)")]
     fset: Option<Vec<String>>,
+    #[arg(long, help = "Tipo di fitness function (default, mae, rsquared)")]
+    fitness: Option<String>,
+
 }
 
 #[derive(Clone)]
@@ -80,6 +87,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+
+    let fitness_function = create_fitness_function(args.fitness.as_ref());
 
     let available_cores = num_cpus::get();
     let cores_to_use = match args.cores {
@@ -188,9 +197,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables, fset.as_deref());
         
                 #[cfg(not(feature = "vectorized"))]
-                let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training);
+                let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training, fitness_function.as_ref()
+                );
                 #[cfg(feature = "vectorized")]
-                let fitness = evaluate_individual_vectorized(&individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
+                let fitness = evaluate_individual(&individual, vect_data.clone(), &target_vec, EvaluationContext::Training, fitness_function.as_ref()
+                );
                 
                 Individual {
                     tree: individual,
@@ -236,9 +247,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for generation in 0..generations {
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         #[cfg(not(feature = "vectorized"))]
-        let best_validation = evaluate_individual(&population[0].tree, &validation, target_index, EvaluationContext::Validation);
+        let best_validation = evaluate_individual(&population[0].tree, &validation, target_index, EvaluationContext::Validation, fitness_function.as_ref());
         #[cfg(feature = "vectorized")]
-        let best_validation = evaluate_individual_vectorized(&population[0].tree, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
+        let best_validation = evaluate_individual(&population[0].tree, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation, fitness_function.as_ref()
+        );
 
         let fitness_display = format_fitness_value(best_fitness);
         let fitness_val_display = format_fitness_value(&best_validation);
@@ -276,9 +288,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         new_population.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
             #[cfg(not(feature = "vectorized"))]
-            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training);
+            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training, fitness_function.as_ref());
             #[cfg(feature = "vectorized")]
-            let fitness = evaluate_individual_vectorized(individual, vect_data.clone(), &target_vec, EvaluationContext::Training);
+            let fitness = evaluate_individual(individual, vect_data.clone(), &target_vec, EvaluationContext::Training, fitness_function.as_ref());
             ind.fitness = Some(fitness);
         });
 
@@ -300,9 +312,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let best_individual = &population[0].tree;
     let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
     #[cfg(not(feature = "vectorized"))]
-    let best_validation = evaluate_individual(&best_individual, &validation, target_index, EvaluationContext::Validation);
+    let best_validation = evaluate_individual(&best_individual, &validation, target_index, EvaluationContext::Validation, fitness_function.as_ref());
     #[cfg(feature = "vectorized")]
-    let best_validation = evaluate_individual_vectorized(&best_individual, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation);
+    let best_validation = evaluate_individual(&best_individual, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation, fitness_function.as_ref()
+    );
     pb.finish_with_message(format!("Finale training: {} | Finale validation : {}",
         format_fitness_value(best_fitness),
         format_fitness_value(&best_validation)
@@ -410,38 +423,28 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     true
 }
 #[cfg(not(feature = "vectorized"))]
-fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, context: EvaluationContext) -> Vec<f64> {
-    let results = individual.eval_batch(data, context);
+fn evaluate_individual(
+    individual: &Node, data: &Vec<Vec<f64>>,
+    y_index: usize,
+    context: EvaluationContext, 
+    fitness_function: &dyn FitnessFunction
+) -> Vec<f64>  {
+    let predictions = individual.eval_batch(data, context);
+    let targets: Vec<f64> = data.iter().map(|row| row[y_index]).collect();
 
-    let mut total_error = 0.0;
-    for (i, &value) in results.iter().enumerate() {
-        let target = data[i][y_index];
-        total_error += (value - target).powi(2);
-    }
-    if f64::is_nan(total_error) {
-        total_error = f64::INFINITY;       
-    }
-    let mut res = Vec::new();
-    res.push(total_error);
-    res.push(individual.describe().len() as f64);
-    res
+    fitness_function.evaluate(&predictions, &targets, individual)
 }
 
 #[cfg(feature = "vectorized")]
-fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>, context: EvaluationContext) -> Vec<f64> {
-    let results = individual.eval_batch_vectorized(data.view(), context);
-
-    let mut total_error = 0.0;
-    for (i, &value) in results.iter().enumerate() {
-        total_error += (value - target[i]).powi(2);
-    }
-    if f64::is_nan(total_error) {
-        total_error = f64::INFINITY;
-    }
-    let mut res = Vec::new();
-    res.push(total_error);
-    res.push(individual.describe().len() as f64);
-    res
+fn evaluate_individual(
+    individual: &Node,
+    data: Array2<f64>,
+    target: &Vec<f64>,
+    context: EvaluationContext,
+    fitness_fn: &dyn FitnessFunction
+) -> Vec<f64> {
+    let predictions = individual.eval_batch_vectorized(data.view(), context);
+    fitness_fn.evaluate(&predictions, target, individual)
 }
 
 fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn std::error::Error>> {
@@ -524,3 +527,12 @@ pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> 
 
     fronts
 }
+
+fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunction> {
+    match fitness_type.map(|s| s.as_str()) {
+        Some("mae") => Arc::new(MAEFitness),
+        Some("rsquared") => Arc::new(RSquaredFitness),
+        _ => Arc::new(MSEFitness),
+    }
+}
+
