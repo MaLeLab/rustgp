@@ -1,5 +1,5 @@
 mod nodes;
-mod evo;
+mod operations;
 mod dataset;
 
 use anyhow::{Result, Context};

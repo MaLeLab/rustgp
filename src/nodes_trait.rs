@@ -284,7 +284,7 @@ pub fn variable(index: usize, name: Option<String>) -> NodeBox {
     Box::new(Variable { index, name })
 }
 
-// Enum per i tipi di nodo (per compatibilità con evo.rs)
+// Enum per i tipi di nodo (per compatibilità con operations)
 #[derive(Clone)]
 pub enum NodeType {
     Sum, Sub, Mul, Div, Pow, Min, Max,
