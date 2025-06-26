@@ -8,8 +8,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub enum EvaluationContext {
     Training,
     Validation,
-    Test,
-    General,
 }
 
 // Cache globale LRU per la valutazione scalare

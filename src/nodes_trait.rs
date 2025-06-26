@@ -1,7 +1,10 @@
+#![allow(dead_code)]
 use std::fmt;
 
+#[allow(dead_code)]
 pub type NodeBox = Box<dyn NodeTrait>;
 
+#[allow(dead_code)]
 pub trait NodeTrait: fmt::Debug + NodeClone {
     fn eval(&self, data: &[f64]) -> f64;
     fn describe(&self) -> String;
@@ -13,16 +16,19 @@ pub trait NodeTrait: fmt::Debug + NodeClone {
 }
 
 // Trait helper per il clone
+#[allow(dead_code)]
 pub trait NodeClone {
     fn clone_box(&self) -> NodeBox;
 }
 
+#[allow(dead_code)]
 impl<T> NodeClone for T  where T: 'static + NodeTrait + Clone {
     fn clone_box(&self) -> NodeBox {
         Box::new(self.clone())
     }
 }
 
+#[allow(dead_code)]
 impl Clone for NodeBox {
     fn clone(&self) -> Self {
         self.clone_box()
@@ -30,11 +36,13 @@ impl Clone for NodeBox {
 }
 
 // Struct per i nodi foglia
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Constant {
     pub value: f64,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Variable {
     pub index: usize,
@@ -42,6 +50,7 @@ pub struct Variable {
 }
 
 // Struct per i nodi binari
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct BinaryNode {
     pub left: NodeBox,
@@ -49,12 +58,14 @@ pub struct BinaryNode {
 }
 
 // Struct per i nodi unari
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct UnaryNode {
     pub child: NodeBox,
 }
 
 // Implementazioni per i nodi foglia
+#[allow(dead_code)]
 impl NodeTrait for Constant {
     fn eval(&self, _data: &[f64]) -> f64 {
         self.value
@@ -81,6 +92,7 @@ impl NodeTrait for Constant {
     }
 }
 
+#[allow(dead_code)]
 impl NodeTrait for Variable {
     fn eval(&self, data: &[f64]) -> f64 {
         data.get(self.index).expect("Indice variabile fuori limite").clone()
@@ -108,18 +120,21 @@ impl NodeTrait for Variable {
 }
 
 // Trait per operazioni binarie
+#[allow(dead_code)]
 pub trait BinaryOperation: fmt::Debug + Clone + 'static {
     fn apply(&self, left: f64, right: f64) -> f64;
     fn symbol(&self) -> &str;
 }
 
 // Trait per operazioni unarie
+#[allow(dead_code)]
 pub trait UnaryOperation: fmt::Debug + Clone + 'static {
     fn apply(&self, value: f64) -> f64;
     fn symbol(&self) -> &str;
 }
 
 // Implementazioni delle operazioni
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Sum;
 impl BinaryOperation for Sum {
@@ -127,6 +142,7 @@ impl BinaryOperation for Sum {
     fn symbol(&self) -> &str { "+" }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Sub;
 impl BinaryOperation for Sub {
@@ -134,6 +150,7 @@ impl BinaryOperation for Sub {
     fn symbol(&self) -> &str { "-" }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Mul;
 impl BinaryOperation for Mul {
@@ -141,6 +158,7 @@ impl BinaryOperation for Mul {
     fn symbol(&self) -> &str { "*" }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Div;
 impl BinaryOperation for Div {
@@ -154,6 +172,7 @@ impl BinaryOperation for Div {
     fn symbol(&self) -> &str { "/" }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Pow;
 impl BinaryOperation for Pow {
@@ -162,6 +181,7 @@ impl BinaryOperation for Pow {
 }
 
 // Operazioni unarie
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Cos;
 impl UnaryOperation for Cos {
@@ -169,6 +189,7 @@ impl UnaryOperation for Cos {
     fn symbol(&self) -> &str { "cos" }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Sin;
 impl UnaryOperation for Sin {
@@ -176,6 +197,7 @@ impl UnaryOperation for Sin {
     fn symbol(&self) -> &str { "sin" }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Sqrt;
 impl UnaryOperation for Sqrt {
@@ -186,6 +208,7 @@ impl UnaryOperation for Sqrt {
 }
 
 // Implementazione generica per nodi binari
+#[allow(dead_code)]
 impl<T: BinaryOperation> NodeTrait for (BinaryNode, T) {
     fn eval(&self, data: &[f64]) -> f64 {
         let left_val = self.0.left.eval(data);
@@ -228,6 +251,7 @@ impl<T: BinaryOperation> NodeTrait for (BinaryNode, T) {
 }
 
 // Implementazione generica per nodi unari
+#[allow(dead_code)]
 impl<T: UnaryOperation> NodeTrait for (UnaryNode, T) {
     fn eval(&self, data: &[f64]) -> f64 {
         let child_val = self.0.child.eval(data);
@@ -259,38 +283,46 @@ impl<T: UnaryOperation> NodeTrait for (UnaryNode, T) {
     }
 }
 
+#[allow(dead_code)]
 fn count_nodes(node: &NodeBox) -> usize {
     1 + node.get_children().iter().map(|child| count_nodes(child)).sum::<usize>()
 }
 
 // Funzioni helper per creare i nodi
+#[allow(dead_code)]
 pub fn sum(left: NodeBox, right: NodeBox) -> NodeBox {
     Box::new((BinaryNode { left, right }, Sum))
 }
 
+#[allow(dead_code)]
 pub fn mul(left: NodeBox, right: NodeBox) -> NodeBox {
     Box::new((BinaryNode { left, right }, Mul))
 }
 
+#[allow(dead_code)]
 pub fn cos(child: NodeBox) -> NodeBox {
     Box::new((UnaryNode { child }, Cos))
 }
 
+#[allow(dead_code)]
 pub fn constant(value: f64) -> NodeBox {
     Box::new(Constant { value })
 }
 
+#[allow(dead_code)]
 pub fn variable(index: usize, name: Option<String>) -> NodeBox {
     Box::new(Variable { index, name })
 }
 
 // Enum per i tipi di nodo (per compatibilità con operations)
+#[allow(dead_code)]
 #[derive(Clone)]
 pub enum NodeType {
     Sum, Sub, Mul, Div, Pow, Min, Max,
     Cos, Sin, Exp, Log, Sqrt, Abs,
 }
 
+#[allow(dead_code)]
 pub fn create_node_from_type(node_type: NodeType, children: Vec<NodeBox>) -> NodeBox {
     match node_type {
         NodeType::Sum => sum(children[0].clone(), children[1].clone()),

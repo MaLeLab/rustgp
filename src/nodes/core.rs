@@ -62,17 +62,6 @@ impl Node {
         matches!(self, Node::Constant(_) | Node::Variable(_, _))
     }
 
-    /// Restituisce l'arità del nodo (numero di figli)
-    pub fn arity(&self) -> usize {
-        match self {
-            Node::Constant(_) | Node::Variable(_, _) => 0,
-            Node::Cos(_) | Node::Sin(_) | Node::Exp(_) | Node::Log(_) |
-            Node::Sqrt(_) | Node::Abs(_) => 1,
-            Node::Sum(_, _) | Node::Sub(_, _) | Node::Mul(_, _) | Node::Div(_, _) |
-            Node::Pow(_, _) | Node::Min(_, _) | Node::Max(_, _) => 2,
-        }
-    }
-
     /// Calcola la profondità dell'albero
     pub fn depth(&self) -> usize {
         calc_depth(self, 0)

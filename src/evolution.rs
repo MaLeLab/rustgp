@@ -1,41 +1,62 @@
-use std::collections::HashSet;
-use crate::nodes::{Node, ScalarEval, VectorizedEval, EvaluationContext, NodeType, get_cache_hit_ratio, dominates};
-use std::sync::Arc;
-use std::time::Instant;
-use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
-#[cfg(feature = "vectorized")]
-use ndarray::{Array2, ArrayView2};
+use crate::Individual;
+use crate::fitness::FitnessFunction;
 #[cfg(feature = "vectorized")]
 use crate::nodes::vectorized::vectorize_data;
-use crate::fitness::FitnessFunction;
-use crate::Individual;
-use crate::operations::{crossover, mutate, ramped_half_and_half, Variables};
-use rayon::prelude::*;
+#[cfg(not(feature = "vectorized"))]
+use crate::nodes::ScalarEval;
+#[cfg(feature = "vectorized")]
+use crate::nodes::VectorizedEval;
+use crate::nodes::{EvaluationContext, Node, NodeType, dominates, get_cache_hit_ratio,};
+use crate::operations::{Variables, crossover, mutate, ramped_half_and_half};
+use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
+#[cfg(feature = "vectorized")]
+use ndarray::Array2;
 use rand::prelude::*;
 use rand::rngs::StdRng;
+use rayon::prelude::*;
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Instant;
 
-
-pub fn evolve(generations: usize, fset: Option<Vec<NodeType>>, no_progress: bool, fitness_function: Arc<dyn FitnessFunction>, pstdout: bool, population_size: usize, training: &Vec<Vec<f64>>, validation: &Vec<Vec<f64>>, mut rng: &mut StdRng, variables: &Variables, target_index: usize) -> Result<(), Box<dyn std::error::Error>>{
+pub fn evolve(
+    generations: usize,
+    population_size: usize,
+    fset: Option<Vec<NodeType>>,
+    fitness_function: Arc<dyn FitnessFunction>,
+    training: &Vec<Vec<f64>>,
+    validation: &Vec<Vec<f64>>,
+    variables: &Variables,
+    target_index: usize,
+    mut rng: &mut StdRng,
+    pstdout: bool,
+    no_progress: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     let init_pb = ProgressBar::new(population_size as u64);
     init_pb.set_draw_target(create_draw_target(no_progress, pstdout));
     init_pb.set_style(
         ProgressStyle::with_template(
-            "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})"
+            "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})",
         )?
-            .progress_chars("█▉▊▋▌▍▎▏ ")
+        .progress_chars("█▉▊▋▌▍▎▏ "),
     );
 
     #[cfg(feature = "vectorized")]
     let (vect_data, target_vec) = {
         let vect_data = vectorize_data(&training)?;
-        let target = training.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        let target = training
+            .iter()
+            .map(|row| row[target_index])
+            .collect::<Vec<f64>>();
         (vect_data, target)
     };
     #[cfg(feature = "vectorized")]
     let (vect_validation, target_validation_vec) = {
         let vect_validation = vectorize_data(&validation)?;
-        let target = validation.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        let target = validation
+            .iter()
+            .map(|row| row[target_index])
+            .collect::<Vec<f64>>();
         (vect_validation, target)
     };
     let mut population: Vec<Individual> = Vec::new();
@@ -66,9 +87,21 @@ pub fn evolve(generations: usize, fset: Option<Vec<NodeType>>, no_progress: bool
         tobe.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
             #[cfg(not(feature = "vectorized"))]
-            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training, fitness_function.as_ref());
+            let fitness = evaluate_individual(
+                individual,
+                &training,
+                target_index,
+                EvaluationContext::Training,
+                fitness_function.as_ref(),
+            );
             #[cfg(feature = "vectorized")]
-            let fitness = evaluate_individual(individual, vect_data.clone(), &target_vec, EvaluationContext::Training, fitness_function.as_ref());
+            let fitness = evaluate_individual(
+                individual,
+                vect_data.clone(),
+                &target_vec,
+                EvaluationContext::Training,
+                fitness_function.as_ref(),
+            );
             ind.fitness = Some(fitness);
             init_pb.inc(1);
         });
@@ -87,9 +120,9 @@ pub fn evolve(generations: usize, fset: Option<Vec<NodeType>>, no_progress: bool
     pb.set_draw_target(create_draw_target(no_progress, pstdout));
     pb.set_style(
         ProgressStyle::with_template(
-            "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}"
+            "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}",
         )?
-            .progress_chars("██▇▆▅▄▃▂  ")
+        .progress_chars("██▇▆▅▄▃▂  "),
     );
 
     let worst_fitness = vec![f64::INFINITY];
@@ -97,9 +130,20 @@ pub fn evolve(generations: usize, fset: Option<Vec<NodeType>>, no_progress: bool
     for generation in 0..generations {
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         #[cfg(not(feature = "vectorized"))]
-        let best_validation = evaluate_individual(&population[0].tree, &validation, target_index, EvaluationContext::Validation, fitness_function.as_ref());
+        let best_validation = evaluate_individual(
+            &population[0].tree,
+            &validation,
+            target_index,
+            EvaluationContext::Validation,
+            fitness_function.as_ref(),
+        );
         #[cfg(feature = "vectorized")]
-        let best_validation = evaluate_individual(&population[0].tree, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation, fitness_function.as_ref()
+        let best_validation = evaluate_individual(
+            &population[0].tree,
+            vect_validation.clone(),
+            &target_validation_vec,
+            EvaluationContext::Validation,
+            fitness_function.as_ref(),
         );
 
         let fitness_display = format_fitness_value(best_fitness);
@@ -115,42 +159,73 @@ pub fn evolve(generations: usize, fset: Option<Vec<NodeType>>, no_progress: bool
                 let selected_second = tournament(&mut rng, population_size);
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
-                let (first_offspring, second_offspring) = crossover(&mut rng, &mut first, &mut second);
+                let (first_offspring, second_offspring) =
+                    crossover(&mut rng, &mut first, &mut second);
                 if is_new(&first_offspring, &mut seen_hashes) {
-                    new_population.push(Individual { tree: first_offspring, fitness: None });
+                    new_population.push(Individual {
+                        tree: first_offspring,
+                        fitness: None,
+                    });
                 }
                 if is_new(&second_offspring, &mut seen_hashes) {
-                    new_population.push(Individual { tree: second_offspring, fitness: None });
+                    new_population.push(Individual {
+                        tree: second_offspring,
+                        fitness: None,
+                    });
                 }
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, population_size);
                 let mut individual = population[selected].tree.clone();
                 individual = mutate(&mut rng, &mut individual, &variables, fset.as_deref());
                 if is_new(&individual, &mut seen_hashes) {
-                    new_population.push(Individual { tree: individual, fitness: None });
+                    new_population.push(Individual {
+                        tree: individual,
+                        fitness: None,
+                    });
                 }
             } else {
                 let individual = ramped_half_and_half(&mut rng, 2, 5, &variables, fset.as_deref());
-                new_population.push(Individual { tree: individual, fitness: None });
+                new_population.push(Individual {
+                    tree: individual,
+                    fitness: None,
+                });
             }
         }
 
         new_population.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
             #[cfg(not(feature = "vectorized"))]
-            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training, fitness_function.as_ref());
+            let fitness = evaluate_individual(
+                individual,
+                &training,
+                target_index,
+                EvaluationContext::Training,
+                fitness_function.as_ref(),
+            );
             #[cfg(feature = "vectorized")]
-            let fitness = evaluate_individual(individual, vect_data.clone(), &target_vec, EvaluationContext::Training, fitness_function.as_ref());
+            let fitness = evaluate_individual(
+                individual,
+                vect_data.clone(),
+                &target_vec,
+                EvaluationContext::Training,
+                fitness_function.as_ref(),
+            );
             ind.fitness = Some(fitness);
         });
 
-
         let cache_ratio = get_cache_hit_ratio();
         let diversity = calculate_diversity(&population);
-        pb.set_message(format!("{} | {} | Cache: {:.1}% | Div: {:.1}%", fitness_display, fitness_val_display, cache_ratio, diversity));
-        pb.set_position(generation as u64);
+        if no_progress {
+            println!("gen: {} | {} | {} | Cache: {:.1}% | Div: {:.1}%", generation, fitness_display, fitness_val_display, cache_ratio, diversity);
+        } else {
+            pb.set_message(format!(
+                "{} | {} | Cache: {:.1}% | Div: {:.1}%",
+                fitness_display, fitness_val_display, cache_ratio, diversity
+            ));
+            pb.set_position(generation as u64);
+        }
+        
         seen_hashes.clear();
-
 
         let mut combined_population = population.clone();
         combined_population.extend(new_population);
@@ -161,38 +236,47 @@ pub fn evolve(generations: usize, fset: Option<Vec<NodeType>>, no_progress: bool
     let best_individual = &population[0].tree;
     let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
     #[cfg(not(feature = "vectorized"))]
-    let best_validation = evaluate_individual(&best_individual, &validation, target_index, EvaluationContext::Validation, fitness_function.as_ref());
-    #[cfg(feature = "vectorized")]
-    let best_validation = evaluate_individual(&best_individual, vect_validation.clone(), &target_validation_vec, EvaluationContext::Validation, fitness_function.as_ref()
+    let best_validation = evaluate_individual(
+        &best_individual,
+        &validation,
+        target_index,
+        EvaluationContext::Validation,
+        fitness_function.as_ref(),
     );
-    pb.finish_with_message(format!("Finale training: {} | Finale validation : {}",
-                                   format_fitness_value(best_fitness),
-                                   format_fitness_value(&best_validation)
+    #[cfg(feature = "vectorized")]
+    let best_validation = evaluate_individual(
+        &best_individual,
+        vect_validation.clone(),
+        &target_validation_vec,
+        EvaluationContext::Validation,
+        fitness_function.as_ref(),
+    );
+    pb.finish_with_message(format!(
+        "Finale training: {} | Finale validation : {}",
+        format_fitness_value(best_fitness),
+        format_fitness_value(&best_validation)
     ));
 
     let total_time = start_time.elapsed();
     let final_diversity = calculate_diversity(&population);
     println!("\n🎯 === RISULTATI FINALI ===");
-    println!("⏱️  Tempo totale: {}h {}m {:.2}s",
-             total_time.as_secs() / 3600,
-             (total_time.as_secs() % 3600) / 60,
-             total_time.as_secs_f64() % 60.0);
-    println!("🏆 Migliore fitness: {}", format_fitness_value(best_fitness));
-    println!("🏆 Migliore validation: {}", format_fitness_value(&best_validation));
+    println!(
+        "⏱️  Tempo totale: {}h {}m {:.2}s",
+        total_time.as_secs() / 3600,
+        (total_time.as_secs() % 3600) / 60,
+        total_time.as_secs_f64() % 60.0
+    );
+    println!(
+        "🏆 Migliore fitness: {}",
+        format_fitness_value(best_fitness)
+    );
+    println!(
+        "🏆 Migliore validation: {}",
+        format_fitness_value(&best_validation)
+    );
     println!("🌈 Diversità finale: {:.1}%", final_diversity);
     println!("🧮 Migliore individuo: {}", best_individual.describe());
     Ok(())
-}
-
-fn population_sort(population: &mut Vec<Individual>) {
-    population.sort_by(|a, b| {
-        let fitness_cmp = a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal);
-        if fitness_cmp == std::cmp::Ordering::Equal {
-            a.tree.describe().len().cmp(&b.tree.describe().len())
-        } else {
-            fitness_cmp
-        }
-    });
 }
 
 fn population_pareto_sort(population: &mut Vec<Individual>) {
@@ -220,7 +304,9 @@ fn population_pareto_sort(population: &mut Vec<Individual>) {
             // A parità di fronte, ordina lessicograficamente
             let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
             let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
-            a_fitness.partial_cmp(&b_fitness).unwrap_or(std::cmp::Ordering::Equal)
+            a_fitness
+                .partial_cmp(&b_fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
         } else {
             front_cmp
         }
@@ -245,7 +331,8 @@ pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> 
             for &other_idx in &remaining_indices {
                 if idx != other_idx {
                     if let (Some(fitness_idx), Some(fitness_other)) =
-                        (&population[idx].fitness, &population[other_idx].fitness) {
+                        (&population[idx].fitness, &population[other_idx].fitness)
+                    {
                         if dominates(fitness_other, fitness_idx) {
                             dominated = true;
                             break;
@@ -274,7 +361,6 @@ pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> 
 
     fronts
 }
-
 
 fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     let mut nums: Vec<usize> = (0..pop_size).collect();
@@ -305,11 +391,12 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
 }
 #[cfg(not(feature = "vectorized"))]
 fn evaluate_individual(
-    individual: &Node, data: &Vec<Vec<f64>>,
+    individual: &Node,
+    data: &Vec<Vec<f64>>,
     y_index: usize,
     context: EvaluationContext,
-    fitness_function: &dyn FitnessFunction
-) -> Vec<f64>  {
+    fitness_function: &dyn FitnessFunction,
+) -> Vec<f64> {
     let predictions = individual.eval_batch(data, context);
     let targets: Vec<f64> = data.iter().map(|row| row[y_index]).collect();
 
@@ -322,7 +409,7 @@ fn evaluate_individual(
     data: Array2<f64>,
     target: &Vec<f64>,
     context: EvaluationContext,
-    fitness_fn: &dyn FitnessFunction
+    fitness_fn: &dyn FitnessFunction,
 ) -> Vec<f64> {
     let predictions = individual.eval_batch_vectorized(data.view(), context);
     fitness_fn.evaluate(&predictions, target, individual)
@@ -339,7 +426,8 @@ fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
 }
 
 fn format_fitness_value(value: &Vec<f64>) -> String {
-    let values = value.iter()
+    let values = value
+        .iter()
         .map(|&x| {
             if x == f64::INFINITY {
                 "∞".to_string()

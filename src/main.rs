@@ -4,17 +4,14 @@ mod dataset;
 mod fitness;
 mod evolution;
 
-use std::ops::Deref;
 use anyhow::{Result, Context};
-use rand::prelude::*;
-use nodes::{Node, ScalarEval, VectorizedEval, NodeType};
+use nodes::{Node, NodeType};
 use operations::{Variables};
 use fitness::*;
 use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 use dataset::{detect_separator, read_data_file};
-use rayon::prelude::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use evolution::evolve;
@@ -164,7 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("👥 Dimensione popolazione: {}", population_size);
     println!("🔄 Generazioni: {}", generations);
 
-    evolve(generations, fset, no_progress, fitness_function, pstdout, population_size, &training, &validation, &mut rng, &variables, target_index);
+    evolve(generations, population_size, fset, fitness_function, &training, &validation, &variables, target_index, &mut rng, pstdout, no_progress)?;
 
     Ok(())
 }
