@@ -10,7 +10,7 @@ use rand::prelude::*;
 use nodes::{Node, ScalarEval, VectorizedEval, EvaluationContext, NodeType, get_cache_hit_ratio, dominates};
 use evo::{crossover, mutate, ramped_half_and_half, Variables};
 use fitness::*;
-use indicatif::{ProgressBar, ProgressStyle};
+use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
 use std::path::PathBuf;
@@ -54,6 +54,10 @@ struct Args {
     fset: Option<Vec<String>>,
     #[arg(long, help = "Tipo di fitness function (default, mae, rsquared)")]
     fitness: Option<String>,
+    #[arg(long, help = "Mostra progress bar su stdout invece di stderr")]
+    pstdout: bool,
+    #[arg(long, help = "Nasconde le progress bar completamente")]
+    no_progress: bool,
 
 }
 
@@ -165,6 +169,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🔄 Generazioni: {}", generations);
     
     let init_pb = ProgressBar::new(population_size as u64);
+    init_pb.set_draw_target(create_draw_target(args.no_progress, args.pstdout));
     init_pb.set_style(
         ProgressStyle::with_template(
             "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})"
@@ -184,56 +189,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let target = validation.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
         (vect_validation, target)
     };
-    let mut population: Vec<Individual> = Vec::with_capacity(population_size);
+    let mut population: Vec<Individual> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
+    let mut n = 0;
 
     while population.len() < population_size {
-        let mut candidates: Vec<Individual> = (0..population_size*5)
-            .into_par_iter()
-            .map(|i| {
-                let thread_seed = seed.wrapping_add(i as u64);
-                let mut thread_rng = StdRng::seed_from_u64(thread_seed);
-        
-                let individual = ramped_half_and_half(&mut thread_rng, 2, 5, &variables, fset.as_deref());
-        
-                #[cfg(not(feature = "vectorized"))]
-                let fitness = evaluate_individual(&individual, &training, target_index, EvaluationContext::Training, fitness_function.as_ref()
-                );
-                #[cfg(feature = "vectorized")]
-                let fitness = evaluate_individual(&individual, vect_data.clone(), &target_vec, EvaluationContext::Training, fitness_function.as_ref()
-                );
-                
-                Individual {
-                    tree: individual,
-                    fitness: Some(fitness),
-                }
-            })
-            .collect();
-        
+        let mut candidates: Vec<Node> = Vec::with_capacity(population_size);
+        let mut tobe :Vec<Individual> = Vec::new();
+        for _ in 0..population_size {
+            let individual = ramped_half_and_half(&mut rng, 2, 5, &variables, fset.as_deref());
+            candidates.push(individual);
+        }
         for candidate in candidates {
-            if population.len() >= population_size {
+            if population.len() + tobe.len()>= population_size {
                 break;
             }
 
-            let hash = candidate.tree.calculate_hash();
+            let hash = candidate.calculate_hash();
             if !seen_hashes.contains(&hash) {
                 seen_hashes.insert(hash);
-                population.push(candidate);
-                init_pb.inc(1);
+                tobe.push(Individual {
+                    tree: candidate,
+                    fitness: None,
+                });
             }
         }
+
+        tobe.par_iter_mut().for_each(|ind| {
+            let individual = &ind.tree;
+            #[cfg(not(feature = "vectorized"))]
+            let fitness = evaluate_individual(individual, &training, target_index, EvaluationContext::Training, fitness_function.as_ref());
+            #[cfg(feature = "vectorized")]
+            let fitness = evaluate_individual(individual, vect_data.clone(), &target_vec, EvaluationContext::Training, fitness_function.as_ref());
+            ind.fitness = Some(fitness);
+            init_pb.inc(1);
+        });
+        population.extend(tobe);
     }
 
     population_pareto_sort(&mut population);
-
     init_pb.finish_and_clear();
-    println!("✅ Popolazione iniziale creata!");
+    println!("✅ Popolazione iniziale creata e valutata!");
     let initial_diversity = calculate_diversity(&population);
     println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
 
     println!("\n🚀 === INIZIO EVOLUZIONE ===");
     
     let pb = ProgressBar::new(generations as u64);
+    pb.set_draw_target(create_draw_target(args.no_progress, args.pstdout));
     pb.set_style(
         ProgressStyle::with_template(
             "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}"
@@ -242,7 +245,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let worst_fitness = vec![f64::INFINITY];
-
 
     for generation in 0..generations {
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
@@ -324,7 +326,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let total_time = start_time.elapsed();
     let final_diversity = calculate_diversity(&population);
     println!("\n🎯 === RISULTATI FINALI ===");
-    println!("⏱️  Tempo totale: {:.2?}", total_time);
+    println!("⏱️  Tempo totale: {}h {}m {:.2}s",
+             total_time.as_secs() / 3600,
+             (total_time.as_secs() % 3600) / 60,
+             total_time.as_secs_f64() % 60.0);
     println!("🏆 Migliore fitness: {}", format_fitness_value(best_fitness));
     println!("🏆 Migliore validation: {}", format_fitness_value(&best_validation));
     println!("🌈 Diversità finale: {:.1}%", final_diversity);
@@ -536,3 +541,12 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunc
     }
 }
 
+fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
+    if no_progress {
+        ProgressDrawTarget::hidden()
+    } else if stdout {
+        ProgressDrawTarget::stdout()
+    } else {
+        ProgressDrawTarget::stderr()
+    }
+}
