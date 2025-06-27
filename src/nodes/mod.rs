@@ -10,7 +10,9 @@ pub use core::{Node, NodeBox, NodeType};
 pub use core::{count_nodes, swap_nodes, dominates};
 
 // Re-export dei trait
+#[cfg(not(feature = "vectorized"))]
 pub use eval::ScalarEval;
+#[cfg(feature = "vectorized")]
 pub use vectorized::VectorizedEval;
-pub use cache::{get_cache_hit_ratio, EvaluationContext, clear_caches};
+pub use cache::{get_cache_hit_ratio, EvaluationContext, clear_cache, initialize_cache};
 

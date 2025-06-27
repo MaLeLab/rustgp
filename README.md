@@ -69,25 +69,35 @@ cargo run --
 --fset sin,cos,exp,log
 --fitness rsquared
 
-
 ```
+
+### Progress Bar Control
+```bash
+# Progress bar on stdout instead of stderr
+cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --pstdout
+# Completely disable the progress bar
+cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-progress
+```
+
 ### Parameter Reference
 
-| Parameter | Short | Description | Default |
-| --- | --- | --- | --- |
-| `--dataset` | `-d` | Path to the dataset file (CSV/TSV) | Required |
+| Parameter | Short | Description                                          | Default |
+| --- | --- |------------------------------------------------------| --- |
+| `--dataset` | `-d` | Path to the dataset file (CSV/TSV)                   | Required |
 | `--variables` | `-v` | Column indices for input variables (comma-separated) | Required |
-| `--target` | `-t` | Column index for target variable | Required |
-| `--header` | `-H` | Dataset has header row | false |
-| `--separator` | `-s` | Field separator character | Auto-detected |
-| `--pop` | `-p` | Population size | 500 |
-| `--generations` | `-g` | Number of generations | 200 |
-| `--cores` | `-c` | Number of CPU cores to use | All available |
-| `--seed` |  | Random seed for reproducibility | Random |
-| `--range` | `-r` | Training data range (start:end) | All data |
-| `--validation` | `-w` | Validation data range (start:end) | All data |
-| `--fset` | `-f` | Custom function set (comma-separated) | All functions |
-| `--fitness` |  | Fitness function type | default (MSE) |
+| `--target` | `-t` | Column index for target variable                     | Required |
+| `--header` | `-H` | Dataset has header row                               | false |
+| `--separator` | `-s` | Field separator character                            | Auto-detected |
+| `--pop` | `-p` | Population size                                      | 500 |
+| `--generations` | `-g` | Number of generations                                | 200 |
+| `--cores` | `-c` | Number of CPU cores to use                           | All available |
+| `--seed` |  | Random seed for reproducibility                      | Random |
+| `--range` | `-r` | Training data range (start:end)                      | All data |
+| `--validation` | `-w` | Validation data range (start:end)                    | All data |
+| `--fset` | `-f` | Custom function set (comma-separated)                | All functions |
+| `--fitness` |  | Fitness function type                                | default (MSE) |
+| `--pstdout` |  | Show progress bar on stdout                          | false |
+| `--no-progress` |  | Disable progress bar                                 | false |
 
 ### Fitness Function Options
 The `--fitness` parameter allows you to select different fitness evaluation methods:

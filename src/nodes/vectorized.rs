@@ -1,3 +1,4 @@
+#![cfg(feature = "vectorized")]
 use ndarray::{Array1, Array2, ArrayView2};
 use crate::nodes::cache::{create_vector_cache_key, get_vector_cache, put_vector_cache, EvaluationContext};
 use super::core::Node;

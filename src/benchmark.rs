@@ -1,10 +1,11 @@
+#![allow(dead_code)]
 mod nodes;
 mod operations;
 mod dataset;
 
 use anyhow::{Result, Context};
 use rand::prelude::*;
-use nodes::{Node, ScalarEval, VectorizedEval, clear_caches};
+use nodes::{Node, ScalarEval, VectorizedEval, clear_cache};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
@@ -228,7 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let total_time = start_time.elapsed();
     println!("⏱️  Tempo totale: {:.2?}", total_time);
-    clear_caches(EvaluationContext::Training);
+    clear_cache(EvaluationContext::Training);
     println!("\n🚀 === INIZIO VALUTAZIONE SCALARE ===");
     let start_time = Instant::now();
     for generation in 0..generations {

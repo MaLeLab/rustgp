@@ -15,6 +15,7 @@ use dataset::{detect_separator, read_data_file};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use evolution::evolve;
+use crate::nodes::initialize_cache;
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -50,6 +51,8 @@ struct Args {
     pstdout: bool,
     #[arg(long, help = "Nasconde le progress bar completamente")]
     no_progress: bool,
+    #[arg(long, help = "Dimensione cache  (default: 100000)", default_value_t = 100000)]
+    cache_size: usize,
 
 }
 
@@ -71,6 +74,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.variables.is_empty() {
         return Err(Box::from(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables")));
     }
+    initialize_cache(args.cache_size)?;
+    println!("💾 Cache inizializzata - {}", args.cache_size);
+
     let no_progress = args.no_progress;
     let pstdout = args.pstdout;
 

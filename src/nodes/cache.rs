@@ -11,25 +11,50 @@ pub enum EvaluationContext {
 }
 
 // Cache globale LRU per la valutazione scalare
-static SCALAR_CACHE: Lazy<Mutex<LruCache<(EvaluationContext, u64, Vec<u64>), f64>>> = Lazy::new(|| {
-    Mutex::new(LruCache::new(NonZeroUsize::new(100000).unwrap()))
+#[cfg(not(feature = "vectorized"))]
+static SCALAR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext, u64, Vec<u64>), f64>>>> = Lazy::new(|| {
+    Mutex::new(None)
 });
 
 // Cache globale LRU per la valutazione vettorizzata
-static VECTOR_CACHE: Lazy<Mutex<LruCache<(EvaluationContext,u64, u64), ndarray::Array1<f64>>>> = Lazy::new(|| {
+#[cfg(feature = "vectorized")]
+static VECTOR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext,u64, u64), ndarray::Array1<f64>>>>> = Lazy::new(|| {
     // Capacità maggiore (i risultati vettoriali sono più grandi)
-    Mutex::new(LruCache::new(NonZeroUsize::new(10000).unwrap()))
+    Mutex::new(None)
 });
 static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
 static CACHE_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
+pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
+    let capacity = NonZeroUsize::new(size.max(1))
+        .ok_or("La dimensione della cache deve essere maggiore di 0")?;
+
+    #[cfg(not(feature = "vectorized"))]
+    if let Ok(mut cache) = SCALAR_CACHE.lock() {
+        *cache = Some(LruCache::new(capacity));
+    } else {
+        return Err("Impossibile inizializzare la cache scalare".into());
+    }
+    #[cfg(feature = "vectorized")]
+    if let Ok(mut cache) = VECTOR_CACHE.lock() {
+        *cache = Some(LruCache::new(capacity));
+    } else {
+        return Err("Impossibile inizializzare la cache vettoriale".into());
+    }
+
+    Ok(())
+}
+
+
 /// Crea una chiave per la cache scalare basata sull'hash del nodo e sui dati
+#[cfg(not(feature = "vectorized"))]
 pub fn create_scalar_cache_key(context: EvaluationContext, node_hash: u64, data: &[f64]) -> (EvaluationContext, u64, Vec<u64>) {
     let data_hash: Vec<u64> = data.iter().map(|&x| x.to_bits()).collect();
     (context, node_hash, data_hash)
 }
 
 /// Crea una chiave per la cache vettoriale basata sull'hash del nodo e sui dati
+#[cfg(feature = "vectorized")]
 pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64, data: &ndarray::ArrayView2<f64>) -> (EvaluationContext, u64, u64) {
     use std::hash::{Hash, Hasher};
     use std::collections::hash_map::DefaultHasher;
@@ -45,71 +70,116 @@ pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64, data:
 }
 
 /// Ottiene un valore dalla cache scalare
+#[cfg(not(feature = "vectorized"))]
 pub fn get_scalar_cache(key: &(EvaluationContext, u64, Vec<u64>)) -> Option<f64> {
     increment_cache_request();
-    let result = SCALAR_CACHE.lock().ok()?.get(key).copied();
-    if result.is_some() {
-        increment_cache_hit();
+
+    if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
+        if let Some(ref mut cache) = cache_opt.as_mut() {
+            let result = cache.get(key).copied();
+            if result.is_some() {
+                increment_cache_hit();
+            }
+            return result;
+        }
     }
-    result
+    None
 }
+
 
 
 /// Inserisce un valore nella cache scalare
+#[cfg(not(feature = "vectorized"))]
 pub fn put_scalar_cache(key: (EvaluationContext, u64, Vec<u64>), value: f64) {
-    if let Ok(mut cache) = SCALAR_CACHE.lock() {
-        cache.put(key, value);
+    if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
+        if let Some(ref mut cache) = cache_opt.as_mut() {
+            cache.put(key, value);
+        }
     }
 }
 
+
 /// Ottiene un valore dalla cache vettoriale
+#[cfg(feature = "vectorized")]
 pub fn get_vector_cache(key: &(EvaluationContext, u64, u64)) -> Option<ndarray::Array1<f64>> {
     increment_cache_request();
-    let result = VECTOR_CACHE.lock().ok()?.get(key).cloned();
-    if result.is_some() {
-        increment_cache_hit();
+
+    if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
+        if let Some(ref mut cache) = cache_opt.as_mut() {
+            let result = cache.get(key).cloned();
+            if result.is_some() {
+                increment_cache_hit();
+            }
+            return result;
+        }
     }
-    result
+    None
 }
+
 
 
 /// Inserisce un valore nella cache vettoriale
+#[cfg(feature = "vectorized")]
 pub fn put_vector_cache(key: (EvaluationContext, u64, u64), value: ndarray::Array1<f64>) {
-    if let Ok(mut cache) = VECTOR_CACHE.lock() {
-        cache.put(key, value);
+    if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
+        if let Some(ref mut cache) = cache_opt.as_mut() {
+            cache.put(key, value);
+        }
     }
 }
 
 /// Pulisce entrambe le cache
-pub fn clear_caches(context: EvaluationContext) {
-    if let Ok(mut cache) = SCALAR_CACHE.lock() {
-        cache.iter().filter(|(k, _)| k.0 == context).map(|(k, _)| k.clone()).collect::<Vec<_>>()
-            .into_iter().for_each(|key| { cache.pop(&key); });
-    }
+pub fn clear_cache(context: EvaluationContext) {
+    #[cfg(not(feature = "vectorized"))]
+    if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
+        if let Some(ref mut cache) = cache_opt.as_mut() {
+            let keys_to_remove: Vec<_> = cache.iter()
+                .filter(|(k, _)| k.0 == context)
+                .map(|(k, _)| k.clone())
+                .collect();
 
-    if let Ok(mut cache) = VECTOR_CACHE.lock() {
-        cache.iter().filter(|(k, _)| k.0 == context).map(|(k, _)| k.clone()).collect::<Vec<_>>()
-            .into_iter().for_each(|key| { cache.pop(&key); });
+            for key in keys_to_remove {
+                cache.pop(&key);
+            }
+        }
+    }
+    #[cfg(feature = "vectorized")]
+    if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
+        if let Some(ref mut cache) = cache_opt.as_mut() {
+            let keys_to_remove: Vec<_> = cache.iter()
+                .filter(|(k, _)| k.0 == context)
+                .map(|(k, _)| k.clone())
+                .collect();
+
+            for key in keys_to_remove {
+                cache.pop(&key);
+            }
+        }
     }
 }
 
 /// Restituisce statistiche sulla cache scalare
-pub fn scalar_cache_stats() -> (usize, usize) {
-    if let Ok(cache) = SCALAR_CACHE.lock() {
-        (cache.len(), cache.cap().get())
-    } else {
-        (0, 0)
+#[cfg(not(feature = "vectorized"))]
+pub fn cache_stats() -> (usize, usize) {
+    if let Ok(cache_opt) = SCALAR_CACHE.lock() {
+        if let Some(ref cache) = cache_opt.as_ref() {
+            return (cache.len(), cache.cap().get());
+        }
     }
+    (0, 0)
 }
 
 /// Restituisce statistiche sulla cache vettoriale
-pub fn vector_cache_stats() -> (usize, usize) {
-    if let Ok(cache) = VECTOR_CACHE.lock() {
-        (cache.len(), cache.cap().get())
-    } else {
-        (0, 0)
+#[cfg(feature = "vectorized")]
+pub fn cache_stats() -> (usize, usize) {
+    if let Ok(cache_opt) = VECTOR_CACHE.lock() {
+        if let Some(ref cache) = cache_opt.as_ref() {
+            return (cache.len(), cache.cap().get());
+        }
     }
+    (0, 0)
 }
+
 
 pub fn increment_cache_hit() {
     CACHE_HITS.fetch_add(1, Ordering::Relaxed);
