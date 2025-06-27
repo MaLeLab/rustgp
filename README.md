@@ -30,50 +30,53 @@ cargo run -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum,mul,sin,cos
 # Utilizzo di funzione di fitness personalizzata
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
+# Configurazione cache personalizzata per ottimizzare performance
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache_size 50000
 ```
 
 ### Advanced Examples
 ```bash
-# Evoluzione con parametri personalizzati e fitness MSE (default)
-cargo run --
---dataset experiments/housing.csv
---variables 0,1,2,3,4
---target 5
---header
---pop 1000
---generations 500
---cores 8
-
-# Utilizzo di seed fisso con function set ristretto e fitness MAE
-cargo run --
---dataset data/regression.csv
---variables 0,1,2
---target 3
---header
---seed 42
---pop 500
---generations 300
---fset sum,sub,mul,div
---fitness mae
-
-# Specificare range di training e validazione con fitness R²
-cargo run --
---dataset data/large_dataset.csv
---variables 0,1,2,3
---target 4
---header
---range 0:800
---validation 800:1000
---pop 750
---generations 400
---fset sin,cos,exp,log
---fitness rsquared
+# Evolution with custom parameters, optimized cache and MSE fitness (default)
+cargo run -- 
+--dataset experiments/housing.csv 
+--variables 0,1,2,3,4 
+--target 5 
+--header 
+--pop 1000 
+--generations 500 
+--cores 8 
+--cache_size 200000
+# Using fixed seed with restricted function set, reduced cache and MAE fitness
+cargo run -- 
+--dataset data/regression.csv 
+--variables 0,1,2 
+--target 3 
+--header 
+--seed 42 
+--pop 500 
+--generations 300 
+--fset sum,sub,mul,div 
+--fitness mae 
+--cache_size 25000
+# Specifying training and validation ranges with maximized cache and R² fitness
+cargo run -- 
+--dataset data/large_dataset.csv 
+--variables 0,1,2,3 
+--target 4 
+--header 
+--range 0:800 
+--validation 800:1000 
+--pop 750 
+--generations 400 
+--fset sin,cos,exp,log 
+--fitness rsquared 
+--cache_size 500000
 
 ```
 
 ### Progress Bar Control
 ```bash
-# Progress bar on stdout instead of stderr
+## Progress bar on stdout instead of stderr
 cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --pstdout
 # Completely disable the progress bar
 cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-progress
@@ -81,22 +84,23 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 
 ### Parameter Reference
 
-| Parameter | Short | Description                                          | Default |
-| --- | --- |------------------------------------------------------| --- |
-| `--dataset` | `-d` | Path to the dataset file (CSV/TSV)                   | Required |
-| `--variables` | `-v` | Column indices for input variables (comma-separated) | Required |
-| `--target` | `-t` | Column index for target variable                     | Required |
-| `--header` | `-H` | Dataset has header row                               | false |
-| `--separator` | `-s` | Field separator character                            | Auto-detected |
-| `--pop` | `-p` | Population size                                      | 500 |
+| Parameter       | Short | Description                                          | Default |
+|-----------------| --- |------------------------------------------------------| --- |
+| `--dataset`     | `-d` | Path to the dataset file (CSV/TSV)                   | Required |
+| `--variables`   | `-v` | Column indices for input variables (comma-separated) | Required |
+| `--target`      | `-t` | Column index for target variable                     | Required |
+| `--header`      | `-H` | Dataset has header row                               | false |
+| `--separator`   | `-s` | Field separator character                            | Auto-detected |
+| `--pop`         | `-p` | Population size                                      | 500 |
 | `--generations` | `-g` | Number of generations                                | 200 |
-| `--cores` | `-c` | Number of CPU cores to use                           | All available |
-| `--seed` |  | Random seed for reproducibility                      | Random |
-| `--range` | `-r` | Training data range (start:end)                      | All data |
-| `--validation` | `-w` | Validation data range (start:end)                    | All data |
-| `--fset` | `-f` | Custom function set (comma-separated)                | All functions |
-| `--fitness` |  | Fitness function type                                | default (MSE) |
-| `--pstdout` |  | Show progress bar on stdout                          | false |
+| `--cores`       | `-c` | Number of CPU cores to use                           | All available |
+| `--seed`        |  | Random seed for reproducibility                      | Random |
+| `--range`       | `-r` | Training data range (start:end)                      | All data |
+| `--validation`  | `-w` | Validation data range (start:end)                    | All data |
+| `--fset`        | `-f` | Custom function set (comma-separated)                | All functions |
+| `--fitness`     |  | Fitness function type                                | default (MSE) |
+| `--cache-size`  |  | LRU cache size for expression evaluation             | 100000 |
+| `--pstdout`     |  | Show progress bar on stdout                          | false |
 | `--no-progress` |  | Disable progress bar                                 | false |
 
 ### Fitness Function Options
@@ -323,6 +327,7 @@ cargo run --release --features vectorized --
 ### 📋 Planned Features
 
 #### 🎯 High Priority
+- ❌ **Array Tree** - Represents tree as array to exploit locality in memory
 - ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
 - ❌ **Early Stopping** - Automatic termination based on convergence criteria
 - ❌ **Model Export** - Export models to standard formats (ONNX, JSON, C++)
