@@ -51,7 +51,7 @@ struct Args {
     pstdout: bool,
     #[arg(long, help = "Nasconde le progress bar completamente")]
     no_progress: bool,
-    #[arg(long, help = "Dimensione cache  (default: 100000)", default_value_t = 100000)]
+    #[arg(long, help = "Dimensione cache  (default: 10000)", default_value_t = 10000)]
     cache_size: usize,
 
 }

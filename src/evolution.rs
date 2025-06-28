@@ -61,8 +61,7 @@ pub fn evolve(
             .collect::<Vec<f64>>();
         (vect_validation, target)
     };
-
-
+    
     let mut population: Vec<Individual> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
 
@@ -87,7 +86,6 @@ pub fn evolve(
                 });
             }
         }
-
         tobe.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
             #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
@@ -106,7 +104,7 @@ pub fn evolve(
                 EvaluationContext::Training,
                 fitness_function.as_ref(),
             );
-        
+
             ind.fitness = Some(fitness);
             init_pb.inc(1);
         });
@@ -256,7 +254,7 @@ pub fn evolve(
         EvaluationContext::Validation,
         fitness_function.as_ref(),
     );
-    
+
     pb.finish_with_message(format!(
         "Finale training: {} | Finale validation : {}",
         format_fitness_value(best_fitness),

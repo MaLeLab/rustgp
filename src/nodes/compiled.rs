@@ -37,7 +37,7 @@ pub struct CompiledExpression {
 pub trait CompiledEval {
     fn compile(&self) -> CompiledExpression;
     fn eval_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Vec<f64>;
-    fn eval_batch_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64>;
+    //fn eval_batch_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64>;
 }
 
 impl CompiledEval for Node {
@@ -67,13 +67,14 @@ impl CompiledEval for Node {
         if data.is_empty() {
             return Vec::new();
         }
-        self.eval_compiled(data, context).to_vec()
+        let compiled = self.compile();
+        execute_instructions(&compiled, data, context).to_vec()
     }
     
-    fn eval_batch_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64> {
-        let compiled = self.compile();
-        execute_instructions(&compiled, data, context)
-    }
+    // fn eval_batch_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64> {
+    //     let compiled = self.compile();
+    //     execute_instructions(&compiled, data, context)
+    // }
 }
 
 impl Node {
