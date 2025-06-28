@@ -1,5 +1,4 @@
-use std::hash::{Hash, Hasher};
-use std::collections::hash_map::DefaultHasher;
+use std::hash::{DefaultHasher, Hash, Hasher};
 pub type NodeBox = Box<Node>;
 
 #[derive(Clone)]

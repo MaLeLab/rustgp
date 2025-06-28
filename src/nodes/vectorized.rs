@@ -1,5 +1,5 @@
 #![cfg(feature = "vectorized")]
-use ndarray::{Array1, Array2, ArrayView2};
+use ndarray::{Array1, Array2, ArrayView2, Zip};
 use crate::nodes::cache::{create_vector_cache_key, get_vector_cache, put_vector_cache, EvaluationContext};
 use super::core::Node;
 
@@ -14,7 +14,7 @@ impl VectorizedEval for Node {
     fn eval_vectorized_cached(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64> {
 
         let node_hash = self.calculate_hash();
-        let cache_key = create_vector_cache_key(context, node_hash, &data);
+        let cache_key = create_vector_cache_key(context, node_hash);
 
         // Controlla se il risultato è già in cache
         if let Some(cached_result) = get_vector_cache(&cache_key) {
@@ -34,31 +34,48 @@ impl VectorizedEval for Node {
             },
 
             Node::Sum(left, right) => {
-                left.eval_vectorized_cached(data, context) + right.eval_vectorized_cached(data, context)
+                let left_vals = left.eval_vectorized_cached(data, context);
+                let right_vals = right.eval_vectorized_cached(data, context);
+                &left_vals + &right_vals
             },
 
             Node::Sub(left, right) => {
-                left.eval_vectorized_cached(data, context) - right.eval_vectorized_cached(data, context)
+                let left_vals = left.eval_vectorized_cached(data, context);
+                let right_vals = right.eval_vectorized_cached(data, context);
+                &left_vals - &right_vals
             },
 
             Node::Mul(left, right) => {
-                left.eval_vectorized_cached(data, context) * right.eval_vectorized_cached(data, context)
+                let left_vals = left.eval_vectorized_cached(data, context);
+                let right_vals = right.eval_vectorized_cached(data, context);
+                &left_vals * &right_vals
             },
+
 
             Node::Div(left, right) => {
                 let numerator = left.eval_vectorized_cached(data, context);
                 let denominator = right.eval_vectorized_cached(data, context);
-                numerator.mapv(|n| n) / denominator.mapv(|d| {
-                    if d.abs() < f64::EPSILON { f64::INFINITY } else { d }
-                })
+                Zip::from(&numerator)
+                    .and(&denominator)
+                    .map_collect(|&n, &d| {
+                        if d.abs() < f64::EPSILON {
+                            f64::INFINITY
+                        } else {
+                            n / d
+                        }
+                    })
             },
 
             Node::Sin(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x.sin())
+                let mut vals = node.eval_vectorized_cached(data, context);
+                vals.mapv_inplace(|x| x.sin());
+                vals
             },
 
             Node::Cos(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x.cos())
+                let mut vals = node.eval_vectorized_cached(data, context);
+                vals.mapv_inplace(|x| x.cos());
+                vals
             },
 
             Node::Exp(node) => {
@@ -93,19 +110,21 @@ impl VectorizedEval for Node {
             Node::Min(left, right) => {
                 let left_vals = left.eval_vectorized_cached(data, context);
                 let right_vals = right.eval_vectorized_cached(data, context);
-                left_vals.into_iter()
-                    .zip(right_vals.into_iter())
-                    .map(|(l, r)| f64::min(l, r))
-                    .collect::<Array1<f64>>()
+                Array1::from_iter(
+                    left_vals.iter()
+                        .zip(right_vals.iter())
+                        .map(|(&l, &r)| f64::min(l, r))
+                )
             },
 
             Node::Max(left, right) => {
                 let left_vals = left.eval_vectorized_cached(data, context);
                 let right_vals = right.eval_vectorized_cached(data, context);
-                left_vals.into_iter()
-                    .zip(right_vals.into_iter())
-                    .map(|(l, r)| f64::max(l, r))
-                    .collect::<Array1<f64>>()
+                Array1::from_iter(
+                    left_vals.iter()
+                        .zip(right_vals.iter())
+                        .map(|(&l, &r)| f64::max(l, r))
+                )
             },
         };
         if self.is_leaf() {

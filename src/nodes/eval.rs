@@ -1,4 +1,4 @@
-#![cfg(not(feature = "vectorized"))]
+#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
 use crate::nodes::cache::{create_scalar_cache_key, get_scalar_cache, put_scalar_cache, EvaluationContext};
 use super::core::Node;
 
@@ -13,7 +13,7 @@ impl ScalarEval for Node {
 
     fn eval_cached(&self, data: &[f64], context: EvaluationContext) -> f64 {
         let node_hash = self.calculate_hash();
-        let cache_key = create_scalar_cache_key(context, node_hash, data);
+        let cache_key = create_scalar_cache_key(context, node_hash);
 
         // Controlla se il risultato è già in cache
         if let Some(cached_result) = get_scalar_cache(&cache_key) {

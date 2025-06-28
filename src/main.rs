@@ -63,11 +63,15 @@ struct Individual {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(feature = "vectorized")]
-    println!("🚀 Modalità vettorizzata attivata!");
+    #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
+    println!("🔢 Modalità vettorizzata attivata!");
 
-    #[cfg(not(feature = "vectorized"))]
-    println!("📊 Modalità standard attivata");
+    #[cfg(all(feature = "compiled", not(feature = "vectorized")))]
+    println!("🚀 Modalità compilata attivata!");
+
+    #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+    println!("🐌 Modalità scalare attivata!");
+
 
     let args = Args::parse();
     
