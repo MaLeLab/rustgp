@@ -2,16 +2,17 @@
 use ndarray::{Array1, Array2, ArrayView2, Zip};
 use crate::nodes::cache::{create_vector_cache_key, get_vector_cache, put_vector_cache, EvaluationContext};
 use super::core::Node;
+use crate::types::Fprec;
 
 pub trait VectorizedEval {
-    fn eval_batch_vectorized(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Vec<f64>;
-    fn eval_vectorized_cached(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64>;
+    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Vec<Fprec>;
+    fn eval_vectorized_cached(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Array1<Fprec>;
 
 }
 
 impl VectorizedEval for Node {
 
-    fn eval_vectorized_cached(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64> {
+    fn eval_vectorized_cached(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Array1<Fprec> {
 
         let node_hash = self.calculate_hash();
         let cache_key = create_vector_cache_key(context, node_hash);
@@ -58,8 +59,8 @@ impl VectorizedEval for Node {
                 Zip::from(&numerator)
                     .and(&denominator)
                     .map_collect(|&n, &d| {
-                        if d.abs() < f64::EPSILON {
-                            f64::INFINITY
+                        if d.abs() < Fprec::EPSILON {
+                            Fprec::INFINITY
                         } else {
                             n / d
                         }
@@ -84,13 +85,13 @@ impl VectorizedEval for Node {
 
             Node::Log(node) => {
                 node.eval_vectorized_cached(data, context).mapv(|x| {
-                    if x <= 0.0 { f64::NEG_INFINITY } else { x.ln() }
+                    if x <= 0.0 { Fprec::NEG_INFINITY } else { x.ln() }
                 })
             },
 
             Node::Sqrt(node) => {
                 node.eval_vectorized_cached(data, context).mapv(|x| {
-                    if x < 0.0 { f64::NAN } else { x.sqrt() }
+                    if x < 0.0 { Fprec::NAN } else { x.sqrt() }
                 })
             },
 
@@ -104,7 +105,7 @@ impl VectorizedEval for Node {
                 base.into_iter()
                     .zip(exponent.into_iter())
                     .map(|(b, e)| b.powf(e))
-                    .collect::<Array1<f64>>()
+                    .collect::<Array1<Fprec>>()
             },
 
             Node::Min(left, right) => {
@@ -113,7 +114,7 @@ impl VectorizedEval for Node {
                 Array1::from_iter(
                     left_vals.iter()
                         .zip(right_vals.iter())
-                        .map(|(&l, &r)| f64::min(l, r))
+                        .map(|(&l, &r)| Fprec::min(l, r))
                 )
             },
 
@@ -123,7 +124,7 @@ impl VectorizedEval for Node {
                 Array1::from_iter(
                     left_vals.iter()
                         .zip(right_vals.iter())
-                        .map(|(&l, &r)| f64::max(l, r))
+                        .map(|(&l, &r)| Fprec::max(l, r))
                 )
             },
         };
@@ -136,7 +137,7 @@ impl VectorizedEval for Node {
     }
 
 
-    fn eval_batch_vectorized(&self, data: ArrayView2<f64>, evaluation_context: EvaluationContext) -> Vec<f64> {
+    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, evaluation_context: EvaluationContext) -> Vec<Fprec> {
         if data.is_empty() {
             return Vec::new();
         }
@@ -144,7 +145,7 @@ impl VectorizedEval for Node {
     }
 }
 
-pub fn vectorize_data(data: &[Vec<f64>]) -> Result<Array2<f64>, String> {
+pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {
     if data.is_empty() {
         return Ok(Array2::zeros((0, 0)));
     }

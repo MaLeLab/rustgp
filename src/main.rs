@@ -3,6 +3,7 @@ mod operations;
 mod dataset;
 mod fitness;
 mod evolution;
+mod types;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -16,6 +17,7 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 use evolution::evolve;
 use crate::nodes::initialize_cache;
+use crate::types::Fprec;
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -59,7 +61,7 @@ struct Args {
 #[derive(Clone)]
 struct Individual {
     tree: Node,
-    fitness: Option<Vec<f64>>,
+    fitness: Option<Vec<Fprec>>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -1,9 +1,10 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 pub type NodeBox = Box<Node>;
+use crate::types::Fprec;
 
 #[derive(Clone)]
 pub enum Node {
-    Constant(f64),
+    Constant(Fprec),
     Variable(usize, Option<String>), // es. "x", "y"
     Sum(NodeBox, NodeBox),
     Sub(NodeBox, NodeBox),
@@ -226,7 +227,7 @@ fn calc_depth(node: &Node, d: usize) -> usize {
     }
 }
 
-pub fn dominates(first_objectives: &Vec<f64>, second_objectives: &Vec<f64>) -> bool {
+pub fn dominates(first_objectives: &Vec<Fprec>, second_objectives: &Vec<Fprec>) -> bool {
     assert_eq!(first_objectives.len(), second_objectives.len());
     if first_objectives.len() == 1 && second_objectives.len() == 1 {
         return first_objectives[0] < second_objectives[0];

@@ -19,14 +19,15 @@ use rayon::prelude::*;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
+use crate::types::Fprec;
 
 pub fn evolve(
     generations: usize,
     population_size: usize,
     fset: Option<Vec<NodeType>>,
     fitness_function: Arc<dyn FitnessFunction>,
-    training: &Vec<Vec<f64>>,
-    validation: &Vec<Vec<f64>>,
+    training: &Vec<Vec<Fprec>>,
+    validation: &Vec<Vec<Fprec>>,
     variables: &Variables,
     target_index: usize,
     mut rng: &mut StdRng,
@@ -49,7 +50,7 @@ pub fn evolve(
         let target = training
             .iter()
             .map(|row| row[target_index])
-            .collect::<Vec<f64>>();
+            .collect::<Vec<Fprec>>();
         (vect_data, target)
     };
     #[cfg(any(feature = "vectorized", feature = "compiled"))]
@@ -58,7 +59,7 @@ pub fn evolve(
         let target = validation
             .iter()
             .map(|row| row[target_index])
-            .collect::<Vec<f64>>();
+            .collect::<Vec<Fprec>>();
         (vect_validation, target)
     };
     
@@ -128,7 +129,7 @@ pub fn evolve(
         .progress_chars("██▇▆▅▄▃▂  "),
     );
 
-    let worst_fitness = vec![f64::INFINITY];
+    let worst_fitness = vec![Fprec::INFINITY];
 
     for generation in 0..generations {
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
@@ -156,7 +157,7 @@ pub fn evolve(
         let mut seen_hashes: HashSet<u64> = HashSet::new();
 
         while new_population.len() < population_size {
-            let what: f64 = rng.random();
+            let what: Fprec = rng.random();
             if what < 0.8 {
                 let selected_first = tournament(&mut rng, population_size);
                 let selected_second = tournament(&mut rng, population_size);
@@ -304,7 +305,7 @@ fn population_pareto_sort(population: &mut Vec<Individual>) {
         let front_cmp = a_front.cmp(b_front);
 
         if front_cmp == std::cmp::Ordering::Equal {
-            let wf = vec![f64::INFINITY];
+            let wf = vec![Fprec::INFINITY];
             // A parità di fronte, ordina lessicograficamente
             let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
             let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
@@ -373,7 +374,7 @@ fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
     selected
 }
 
-fn calculate_diversity(population: &Vec<Individual>) -> f64 {
+fn calculate_diversity(population: &Vec<Individual>) -> Fprec {
     let mut unique_hashes = HashSet::new();
 
     for individual in population {
@@ -381,7 +382,7 @@ fn calculate_diversity(population: &Vec<Individual>) -> f64 {
         unique_hashes.insert(hash);
     }
 
-    let diversity_percentage = (unique_hashes.len() as f64 / population.len() as f64) * 100.0;
+    let diversity_percentage = (unique_hashes.len() as Fprec / population.len() as Fprec) * 100.0;
     diversity_percentage
 }
 
@@ -396,13 +397,13 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
 #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
 fn evaluate_individual(
     individual: &Node,
-    data: &Vec<Vec<f64>>,
+    data: &Vec<Vec<Fprec>>,
     y_index: usize,
     context: EvaluationContext,
     fitness_function: &dyn FitnessFunction,
-) -> Vec<f64> {
+) -> Vec<Fprec> {
     let predictions = individual.eval_batch(data, context);
-    let targets: Vec<f64> = data.iter().map(|row| row[y_index]).collect();
+    let targets: Vec<Fprec> = data.iter().map(|row| row[y_index]).collect();
 
     fitness_function.evaluate(&predictions, &targets, individual)
 }
@@ -410,11 +411,11 @@ fn evaluate_individual(
 #[cfg(feature = "vectorized")]
 fn evaluate_individual(
     individual: &Node,
-    data: Array2<f64>,
-    target: &Vec<f64>,
+    data: Array2<Fprec>,
+    target: &Vec<Fprec>,
     context: EvaluationContext,
     fitness_fn: &dyn FitnessFunction,
-) -> Vec<f64> {
+) -> Vec<Fprec> {
     let predictions = individual.eval_batch_vectorized(data.view(), context);
     fitness_fn.evaluate(&predictions, target, individual)
 }
@@ -422,11 +423,11 @@ fn evaluate_individual(
 #[cfg(feature = "compiled")]
 fn evaluate_individual(
     individual: &Node,
-    data: Array2<f64>,
-    target: &Vec<f64>,
+    data: Array2<Fprec>,
+    target: &Vec<Fprec>,
     context: EvaluationContext,
     fitness_fn: &dyn FitnessFunction,
-) -> Vec<f64> {
+) -> Vec<Fprec> {
     let predictions = individual.eval_compiled(data.view(), context);
     fitness_fn.evaluate(&predictions, target, individual)
 }
@@ -441,11 +442,11 @@ fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
     }
 }
 
-fn format_fitness_value(value: &Vec<f64>) -> String {
+fn format_fitness_value(value: &Vec<Fprec>) -> String {
     let values = value
         .iter()
         .map(|&x| {
-            if x == f64::INFINITY {
+            if x == Fprec::INFINITY {
                 "∞".to_string()
             } else if x > 1e6 {
                 format!("{:.2e}", x)

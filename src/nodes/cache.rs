@@ -3,6 +3,7 @@ use once_cell::sync::Lazy;
 use lru::LruCache;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
+use crate::types::Fprec;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EvaluationContext {
@@ -12,13 +13,13 @@ pub enum EvaluationContext {
 
 // Cache globale LRU per la valutazione scalare
 #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-static SCALAR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext, u64), f64>>>> = Lazy::new(|| {
+static SCALAR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext, u64), Fprec>>>> = Lazy::new(|| {
     Mutex::new(None)
 });
 
 // Cache globale LRU per la valutazione vettorizzata
 #[cfg(any(feature = "vectorized", feature = "compiled"))]
-static VECTOR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext,u64), ndarray::Array1<f64>>>>> = Lazy::new(|| {
+static VECTOR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext,u64), ndarray::Array1<Fprec>>>>> = Lazy::new(|| {
     // Capacità maggiore (i risultati vettoriali sono più grandi)
     Mutex::new(None)
 });
@@ -74,7 +75,7 @@ pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (E
 
 /// Ottiene un valore dalla cache scalare
 #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-pub fn get_scalar_cache(key: &(EvaluationContext, u64)) -> Option<f64> {
+pub fn get_scalar_cache(key: &(EvaluationContext, u64)) -> Option<Fprec> {
     increment_cache_request();
 
     if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
@@ -93,7 +94,7 @@ pub fn get_scalar_cache(key: &(EvaluationContext, u64)) -> Option<f64> {
 
 /// Inserisce un valore nella cache scalare
 #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-pub fn put_scalar_cache(key: (EvaluationContext, u64), value: f64) {
+pub fn put_scalar_cache(key: (EvaluationContext, u64), value: Fprec) {
     if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
         if let Some(ref mut cache) = cache_opt.as_mut() {
             cache.put(key, value);
@@ -104,7 +105,7 @@ pub fn put_scalar_cache(key: (EvaluationContext, u64), value: f64) {
 
 /// Ottiene un valore dalla cache vettoriale
 #[cfg(any(feature = "vectorized", feature = "compiled"))]
-pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array1<f64>> {
+pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array1<Fprec>> {
     increment_cache_request();
 
     if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
@@ -123,7 +124,7 @@ pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array
 
 /// Inserisce un valore nella cache vettoriale
 #[cfg(any(feature = "vectorized", feature = "compiled"))]
-pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<f64>) {
+pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<Fprec>) {
     if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
         if let Some(ref mut cache) = cache_opt.as_mut() {
             cache.put(key, value);
@@ -192,13 +193,13 @@ pub fn increment_cache_request() {
     CACHE_REQUESTS.fetch_add(1, Ordering::Relaxed);
 }
 
-pub fn get_cache_hit_ratio() -> f64 {
+pub fn get_cache_hit_ratio() -> Fprec {
     let hits = CACHE_HITS.load(Ordering::Relaxed);
     let requests = CACHE_REQUESTS.load(Ordering::Relaxed);
     if requests == 0 {
         0.0
     } else {
-        hits as f64 / requests as f64 * 100.0
+        hits as Fprec / requests as Fprec * 100.0
     }
 }
 

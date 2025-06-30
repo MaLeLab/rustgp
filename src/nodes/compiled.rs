@@ -3,11 +3,12 @@ use crate::nodes::cache::{create_vector_cache_key, get_vector_cache, put_vector_
 use ndarray::{Array1, Array2, ArrayView2, Zip};
 use std::collections::HashMap;
 use crate::nodes::core::Node;
+use crate::types::Fprec;
 
 #[derive(Debug, Clone)]
 pub enum VectorInstruction {
     LoadVar(usize),
-    LoadConst(f64),
+    LoadConst(Fprec),
     Add(usize, usize), // indici dello stack
     Sub(usize, usize),
     Mul(usize, usize),
@@ -36,8 +37,8 @@ pub struct CompiledExpression {
 
 pub trait CompiledEval {
     fn compile(&self) -> CompiledExpression;
-    fn eval_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Vec<f64>;
-    //fn eval_batch_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64>;
+    fn eval_compiled(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Vec<Fprec>;
+    //fn eval_batch_compiled(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Array1<Fprec>;
 }
 
 impl CompiledEval for Node {
@@ -63,7 +64,7 @@ impl CompiledEval for Node {
 
     }
     
-    fn eval_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Vec<f64> {
+    fn eval_compiled(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Vec<Fprec> {
         if data.is_empty() {
             return Vec::new();
         }
@@ -71,7 +72,7 @@ impl CompiledEval for Node {
         execute_instructions(&compiled, data, context).to_vec()
     }
     
-    // fn eval_batch_compiled(&self, data: ArrayView2<f64>, context: EvaluationContext) -> Array1<f64> {
+    // fn eval_batch_compiled(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Array1<Fprec> {
     //     let compiled = self.compile();
     //     execute_instructions(&compiled, data, context)
     // }
@@ -219,10 +220,10 @@ impl Node {
 
 fn execute_instructions(
     compiled: &CompiledExpression,
-    data: ArrayView2<f64>,
+    data: ArrayView2<Fprec>,
     context: EvaluationContext,
-) -> Array1<f64> {
-    let mut stack: Vec<Array1<f64>> = Vec::with_capacity(compiled.max_stack_depth);
+) -> Array1<Fprec> {
+    let mut stack: Vec<Array1<Fprec>> = Vec::with_capacity(compiled.max_stack_depth);
     let num_rows = data.nrows();
 
     for instruction in &compiled.instructions {
@@ -255,8 +256,8 @@ fn execute_instructions(
                 let result = Zip::from(numerator)
                     .and(denominator)
                     .map_collect(|&n, &d| {
-                        if d.abs() < f64::EPSILON {
-                            f64::INFINITY
+                        if d.abs() < Fprec::EPSILON {
+                            Fprec::INFINITY
                         } else {
                             n / d
                         }
@@ -279,13 +280,13 @@ fn execute_instructions(
             },
             VectorInstruction::Log(idx) => {
                 let result = stack[*idx].mapv(|x| {
-                    if x <= 0.0 { f64::NEG_INFINITY } else { x.ln() }
+                    if x <= 0.0 { Fprec::NEG_INFINITY } else { x.ln() }
                 });
                 stack.push(result);
             },
             VectorInstruction::Sqrt(idx) => {
                 let result = stack[*idx].mapv(|x| {
-                    if x < 0.0 { f64::NAN } else { x.sqrt() }
+                    if x < 0.0 { Fprec::NAN } else { x.sqrt() }
                 });
                 stack.push(result);
             },
@@ -299,7 +300,7 @@ fn execute_instructions(
                 let result = base.iter()
                     .zip(exponent.iter())
                     .map(|(&b, &e)| b.powf(e))
-                    .collect::<Array1<f64>>();
+                    .collect::<Array1<Fprec>>();
                 stack.push(result);
             },
             VectorInstruction::Min(left_idx, right_idx) => {
@@ -308,7 +309,7 @@ fn execute_instructions(
                 let result = Array1::from_iter(
                     left.iter()
                         .zip(right.iter())
-                        .map(|(&l, &r)| f64::min(l, r))
+                        .map(|(&l, &r)| Fprec::min(l, r))
                 );
                 stack.push(result);
             },
@@ -318,7 +319,7 @@ fn execute_instructions(
                 let result = Array1::from_iter(
                     left.iter()
                         .zip(right.iter())
-                        .map(|(&l, &r)| f64::max(l, r))
+                        .map(|(&l, &r)| Fprec::max(l, r))
                 );
                 stack.push(result);
             },
@@ -349,7 +350,7 @@ fn execute_instructions(
 }
 
 // Funzione helper per convertire dati tabellari in formato vettoriale
-pub fn vectorize_data(data: &[Vec<f64>]) -> Result<Array2<f64>, String> {
+pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {
     if data.is_empty() {
         return Ok(Array2::zeros((0, 0)));
     }

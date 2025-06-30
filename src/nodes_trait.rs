@@ -1,12 +1,13 @@
 #![allow(dead_code)]
 use std::fmt;
+use crate::types::Fprec;
 
 #[allow(dead_code)]
 pub type NodeBox = Box<dyn NodeTrait>;
 
 #[allow(dead_code)]
 pub trait NodeTrait: fmt::Debug + NodeClone {
-    fn eval(&self, data: &[f64]) -> f64;
+    fn eval(&self, data: &[Fprec]) -> Fprec;
     fn describe(&self) -> String;
     fn arity(&self) -> usize;
     fn is_leaf(&self) -> bool { self.arity() == 0 }
@@ -39,7 +40,7 @@ impl Clone for NodeBox {
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Constant {
-    pub value: f64,
+    pub value: Fprec,
 }
 
 #[allow(dead_code)]
@@ -67,7 +68,7 @@ pub struct UnaryNode {
 // Implementazioni per i nodi foglia
 #[allow(dead_code)]
 impl NodeTrait for Constant {
-    fn eval(&self, _data: &[f64]) -> f64 {
+    fn eval(&self, _data: &[Fprec]) -> Fprec {
         self.value
     }
 
@@ -94,7 +95,7 @@ impl NodeTrait for Constant {
 
 #[allow(dead_code)]
 impl NodeTrait for Variable {
-    fn eval(&self, data: &[f64]) -> f64 {
+    fn eval(&self, data: &[Fprec]) -> Fprec {
         data.get(self.index).expect("Indice variabile fuori limite").clone()
     }
 
@@ -122,14 +123,14 @@ impl NodeTrait for Variable {
 // Trait per operazioni binarie
 #[allow(dead_code)]
 pub trait BinaryOperation: fmt::Debug + Clone + 'static {
-    fn apply(&self, left: f64, right: f64) -> f64;
+    fn apply(&self, left: Fprec, right: Fprec) -> Fprec;
     fn symbol(&self) -> &str;
 }
 
 // Trait per operazioni unarie
 #[allow(dead_code)]
 pub trait UnaryOperation: fmt::Debug + Clone + 'static {
-    fn apply(&self, value: f64) -> f64;
+    fn apply(&self, value: Fprec) -> Fprec;
     fn symbol(&self) -> &str;
 }
 
@@ -138,7 +139,7 @@ pub trait UnaryOperation: fmt::Debug + Clone + 'static {
 #[derive(Debug, Clone)]
 pub struct Sum;
 impl BinaryOperation for Sum {
-    fn apply(&self, left: f64, right: f64) -> f64 { left + right }
+    fn apply(&self, left: Fprec, right: Fprec) -> Fprec { left + right }
     fn symbol(&self) -> &str { "+" }
 }
 
@@ -146,7 +147,7 @@ impl BinaryOperation for Sum {
 #[derive(Debug, Clone)]
 pub struct Sub;
 impl BinaryOperation for Sub {
-    fn apply(&self, left: f64, right: f64) -> f64 { left - right }
+    fn apply(&self, left: Fprec, right: Fprec) -> Fprec { left - right }
     fn symbol(&self) -> &str { "-" }
 }
 
@@ -154,7 +155,7 @@ impl BinaryOperation for Sub {
 #[derive(Debug, Clone)]
 pub struct Mul;
 impl BinaryOperation for Mul {
-    fn apply(&self, left: f64, right: f64) -> f64 { left * right }
+    fn apply(&self, left: Fprec, right: Fprec) -> Fprec { left * right }
     fn symbol(&self) -> &str { "*" }
 }
 
@@ -162,9 +163,9 @@ impl BinaryOperation for Mul {
 #[derive(Debug, Clone)]
 pub struct Div;
 impl BinaryOperation for Div {
-    fn apply(&self, left: f64, right: f64) -> f64 {
-        if right.abs() < f64::EPSILON {
-            f64::INFINITY
+    fn apply(&self, left: Fprec, right: Fprec) -> Fprec {
+        if right.abs() < Fprec::EPSILON {
+            Fprec::INFINITY
         } else {
             left / right
         }
@@ -176,7 +177,7 @@ impl BinaryOperation for Div {
 #[derive(Debug, Clone)]
 pub struct Pow;
 impl BinaryOperation for Pow {
-    fn apply(&self, left: f64, right: f64) -> f64 { left.powf(right) }
+    fn apply(&self, left: Fprec, right: Fprec) -> Fprec { left.powf(right) }
     fn symbol(&self) -> &str { "pow" }
 }
 
@@ -185,7 +186,7 @@ impl BinaryOperation for Pow {
 #[derive(Debug, Clone)]
 pub struct Cos;
 impl UnaryOperation for Cos {
-    fn apply(&self, value: f64) -> f64 { value.cos() }
+    fn apply(&self, value: Fprec) -> Fprec { value.cos() }
     fn symbol(&self) -> &str { "cos" }
 }
 
@@ -193,7 +194,7 @@ impl UnaryOperation for Cos {
 #[derive(Debug, Clone)]
 pub struct Sin;
 impl UnaryOperation for Sin {
-    fn apply(&self, value: f64) -> f64 { value.sin() }
+    fn apply(&self, value: Fprec) -> Fprec { value.sin() }
     fn symbol(&self) -> &str { "sin" }
 }
 
@@ -201,8 +202,8 @@ impl UnaryOperation for Sin {
 #[derive(Debug, Clone)]
 pub struct Sqrt;
 impl UnaryOperation for Sqrt {
-    fn apply(&self, value: f64) -> f64 {
-        if value < 0.0 { f64::NAN } else { value.sqrt() }
+    fn apply(&self, value: Fprec) -> Fprec {
+        if value < 0.0 { Fprec::NAN } else { value.sqrt() }
     }
     fn symbol(&self) -> &str { "sqrt" }
 }
@@ -210,7 +211,7 @@ impl UnaryOperation for Sqrt {
 // Implementazione generica per nodi binari
 #[allow(dead_code)]
 impl<T: BinaryOperation> NodeTrait for (BinaryNode, T) {
-    fn eval(&self, data: &[f64]) -> f64 {
+    fn eval(&self, data: &[Fprec]) -> Fprec {
         let left_val = self.0.left.eval(data);
         let right_val = self.0.right.eval(data);
         self.1.apply(left_val, right_val)
@@ -253,7 +254,7 @@ impl<T: BinaryOperation> NodeTrait for (BinaryNode, T) {
 // Implementazione generica per nodi unari
 #[allow(dead_code)]
 impl<T: UnaryOperation> NodeTrait for (UnaryNode, T) {
-    fn eval(&self, data: &[f64]) -> f64 {
+    fn eval(&self, data: &[Fprec]) -> Fprec {
         let child_val = self.0.child.eval(data);
         self.1.apply(child_val)
     }
@@ -305,7 +306,7 @@ pub fn cos(child: NodeBox) -> NodeBox {
 }
 
 #[allow(dead_code)]
-pub fn constant(value: f64) -> NodeBox {
+pub fn constant(value: Fprec) -> NodeBox {
     Box::new(Constant { value })
 }
 

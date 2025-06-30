@@ -2,6 +2,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use anyhow::Context;
+use crate::types::Fprec;
 
 pub fn detect_separator(filename: &PathBuf) -> char {
     if let Some(ext) = filename.extension() {
@@ -21,7 +22,7 @@ pub fn read_data_file(
     has_header: bool,
     variable_cols: &[usize],
     target_col: usize
-) -> anyhow::Result<(Vec<Vec<f64>>, Option<Vec<String>>)> {
+) -> anyhow::Result<(Vec<Vec<Fprec>>, Option<Vec<String>>)> {
     let file = File::open(file_path)
         .with_context(|| format!("Impossibile aprire il file: {}", file_path.display()))?;
 
@@ -84,9 +85,9 @@ pub fn read_data_file(
         }
 
         // Estrae i valori delle variabili
-        let mut row_data = Vec::new();
+        let mut row_data: Vec<Fprec> = Vec::new();
         for &col in variable_cols {
-            let value = fields[col].trim().parse::<f64>()
+            let value= fields[col].trim().parse::<Fprec>()
                 .with_context(|| format!(
                     "Linea {}, colonna {}: '{}' non è un numero valido",
                     line_num, col, fields[col].trim()
@@ -95,7 +96,7 @@ pub fn read_data_file(
         }
 
         // Aggiunge il valore target
-        let target_value = fields[target_col].trim().parse::<f64>()
+        let target_value = fields[target_col].trim().parse::<Fprec>()
             .with_context(|| format!(
                 "Linea {}, colonna target {}: '{}' non è un numero valido",
                 line_num, target_col, fields[target_col].trim()

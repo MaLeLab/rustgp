@@ -2,10 +2,13 @@
 mod nodes;
 mod operations;
 mod dataset;
+mod types;
 
 use anyhow::{Result, Context};
 use rand::prelude::*;
-use nodes::{Node, ScalarEval, VectorizedEval, clear_cache};
+use crate::nodes::VectorizedEval;
+use crate::nodes::ScalarEval;
+use crate::nodes::{Node, clear_cache};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::time::Instant;
 use clap::Parser;
@@ -16,6 +19,7 @@ use rayon::prelude::*;
 use crate::nodes::vectorized::vectorize_data;
 use rand::SeedableRng;
 use crate::nodes::{EvaluationContext, NodeBox};
+use crate::types::Fprec;
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -48,7 +52,7 @@ struct Args {
 #[derive(Clone)]
 struct Individual {
     tree: Node,
-    fitness: Option<f64>,
+    fitness: Option<Fprec>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -216,7 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     let (vect_data, target_vec) = {
         let vect_data = vectorize_data(&training)?;
-        let target = training.iter().map(|row| row[target_index]).collect::<Vec<f64>>();
+        let target = training.iter().map(|row| row[target_index]).collect::<Vec<Fprec>>();
         (vect_data, target)
     };
 
@@ -247,7 +251,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 
-fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, context: EvaluationContext) -> f64 {
+fn evaluate_individual(individual: &Node, data: &Vec<Vec<Fprec>>, y_index: usize, context: EvaluationContext) -> Fprec {
     let results = individual.eval_batch(data, context);
 
     let mut total_error = 0.0;
@@ -255,22 +259,22 @@ fn evaluate_individual(individual: &Node, data: &Vec<Vec<f64>>, y_index: usize, 
         let target = data[i][y_index];
         total_error += (value - target).powi(2);
     }
-    if f64::is_nan(total_error) {
-        total_error = f64::INFINITY;
+    if Fprec::is_nan(total_error) {
+        total_error = Fprec::INFINITY;
     }
     total_error
 }
 
-
-fn evaluate_individual_vectorized(individual: &Node, data: Array2<f64>, target: &Vec<f64>, context: EvaluationContext) -> f64 {
+#[cfg(feature = "vectorized")]
+fn evaluate_individual_vectorized(individual: &Node, data: Array2<Fprec>, target: &Vec<Fprec>, context: EvaluationContext) -> Fprec {
     let results = individual.eval_batch_vectorized(data.view(), context);
 
     let mut total_error = 0.0;
     for (i, &value) in results.iter().enumerate() {
         total_error += (value - target[i]).powi(2);
     }
-    if f64::is_nan(total_error) {
-        total_error = f64::INFINITY;
+    if Fprec::is_nan(total_error) {
+        total_error = Fprec::INFINITY;
     }
     total_error
 }
