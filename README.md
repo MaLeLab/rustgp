@@ -16,6 +16,9 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - LRU caching for optimization
 - Robust error handling
 - Configurable precision (32-bit or 64-bit floating point)
+- Modular UI framework - Observer-based progress tracking with multiple output modes
+- Terminal User Interface (TUI) - Interactive real-time evolution monitoring
+
 
 ## Command Line Usage
 
@@ -33,6 +36,9 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
 # Configurazione cache personalizzata per ottimizzare performance
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache_size 50000
+# Interactive TUI Mode**
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output_type tui
+
 ```
 
 ### Advanced Examples
@@ -72,6 +78,16 @@ cargo run --
 --fset sin,cos,exp,log 
 --fitness rsquared 
 --cache_size 500000
+# TUI Mode with Custom Configuration**
+cargo run --
+--dataset data/experiment.csv
+--variables 0,1,2,3
+--target 4
+--header
+--output_type tui
+--pop 1000
+--generations 300
+--fitness rsquared
 
 ```
 
@@ -101,6 +117,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--fset`        | `-f` | Custom function set (comma-separated)                | All functions |
 | `--fitness`     |  | Fitness function type                                | default (MSE) |
 | `--cache-size`  |  | LRU cache size for expression evaluation             | 100000 |
+| `--output_type` |  | Output mode: progress, tui                           | progress |
 | `--pstdout`     |  | Show progress bar on stdout                          | false |
 | `--no-progress` |  | Disable progress bar                                 | false |
 
@@ -273,6 +290,17 @@ cargo run --
 --generations 50
 --fset sum,mul
 ```
+
+### TUI Mode Features
+The new **Terminal User Interface (TUI)** mode provides an interactive experience with:
+
+- **Real-time fitness charts** - Visual representation of evolution progress
+- **Live statistics** - Population diversity, cache hit ratio, and performance metrics
+- **Best individual tracking** - Display of the current best solution
+- **Interactive navigation** - Navigate through different views and information panels
+- **Generation progress** - Visual progress indicators for current generation
+- **Validation metrics** - Side-by-side comparison of training and validation performance
+
 ### Build Options
 ``` bash
 # Standard build (64-bit precision)
@@ -306,6 +334,9 @@ cargo run --release --features vectorized,float32 -- \
 - anyhow (1.0.98) - Simplified error handling and propagation **anyhow**
 - once_cell (1.21.3) - Thread-safe lazy static initialization **once_cell**
 - lru (0.12.5) - LRU cache implementation for performance optimization **lru**
+- ratatui (0.28) - Terminal User Interface framework **ratatui**
+- crossterm (0.27) - ross-platform terminal manipulation **crossterm**
+
 
 
 ## Performance
@@ -332,6 +363,7 @@ cargo run --release --features vectorized,float32 -- \
 - ✔️ **Selectable Fitness Functions** - Multiple fitness evaluation methods (MSE, MAE, R²)
 - ✔️ **Configurable Cache Size** - Customizable LRU cache size for memory optimization
 - ✔️ **Configurable Precision** - Support for 32-bit floating point precision for memory efficiency
+- ✔️ **Real-time Plotting** - Live charts of evolution progress
 
 
 
@@ -357,7 +389,6 @@ cargo run --release --features vectorized,float32 -- \
 - ❌ **Multi-objective Sparsity** - Sparsity instead of Lexicographic sorting
 
 #### 📊 Analysis and Visualization
-- ❌ **Real-time Plotting** - Live charts of evolution progress
 - ❌ **Population Analytics** - In-depth population analysis
 
 #### 🛠️ Usability and Integration
@@ -374,6 +405,7 @@ The following areas are particularly suitable for external contributions:
 - 🤝 **Input/Output Formats** (HDF5, Parquet, Arrow)
 - 🤝 **Documentation and Tutorials** (examples, detailed guides)
 - 🤝 **Testing and Benchmarking** (test cases, reference datasets)
+- 🤝 **TUI Enhancements** (new charts, interactive features, themes)
 
 ### 🐛 Known Issues and Limitations
 - ⚠️ **Memory Leaks** - Investigate potential memory leaks in very long runs
