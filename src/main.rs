@@ -4,6 +4,8 @@ mod dataset;
 mod fitness;
 mod evolution;
 mod types;
+mod ui;
+mod utils;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -16,8 +18,9 @@ use dataset::{detect_separator, read_data_file};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use evolution::evolve;
-use crate::nodes::initialize_cache;
-use crate::types::Fprec;
+use nodes::initialize_cache;
+use types::Fprec;
+use ui::*;
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -55,6 +58,9 @@ struct Args {
     no_progress: bool,
     #[arg(long, help = "Dimensione cache  (default: 10000)", default_value_t = 10000)]
     cache_size: usize,
+    #[arg(long, help = "Tipo di output: progress, console, minimal", default_value = "progress")]
+    output_type: String,
+
 
 }
 
@@ -73,7 +79,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
     println!("🐌 Modalità scalare attivata!");
-    
+
     #[cfg(feature = "float32")]
     println!("📏 Precisione a 32bit");
 
@@ -175,8 +181,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
     println!("👥 Dimensione popolazione: {}", population_size);
     println!("🔄 Generazioni: {}", generations);
+    let mut notifier = EvolutionNotifier::new();
+    match args.output_type.as_str() {
+        "progress" => {
+            notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
+        },
+        _ => {
+            notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
+        }
+    }
 
-    evolve(generations, population_size, fset, fitness_function, &training, &validation, &variables, target_index, &mut rng, pstdout, no_progress)?;
+
+
+    evolve(
+        generations,
+        population_size,
+        fset,
+        fitness_function,
+        &training,
+        &validation,
+        &variables,
+        target_index,
+        &mut rng,
+        notifier
+    )?;
 
     Ok(())
 }

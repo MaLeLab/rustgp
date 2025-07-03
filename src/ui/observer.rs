@@ -1,0 +1,61 @@
+use crate::types::Fprec;
+use std::sync::Arc;
+use std::time::Instant;
+
+#[derive(Debug, Clone)]
+pub enum EvolutionEvent {
+    PopulationInitStart { total_size: usize },
+    PopulationInitProgress { current: usize, total: usize },
+    PopulationInitComplete {
+        diversity: Fprec,
+        elapsed: std::time::Duration
+    },
+    GenerationStart { generation: usize, total_generations: usize },
+    GenerationComplete {
+        generation: usize,
+        best_fitness: Vec<Fprec>,
+        best_validation: Vec<Fprec>,
+        cache_hit_ratio: Fprec,
+        diversity: Fprec,
+        elapsed: std::time::Duration,
+    },
+    EvolutionComplete {
+        final_fitness: Vec<Fprec>,
+        final_validation: Vec<Fprec>,
+        final_diversity: Fprec,
+        best_individual: String,
+        total_elapsed: std::time::Duration,
+    },
+}
+
+pub trait EvolutionObserver: Send + Sync {
+    fn notify(&self, event: EvolutionEvent);
+}
+
+pub struct EvolutionNotifier {
+    observers: Vec<Arc<dyn EvolutionObserver>>,
+}
+
+impl EvolutionNotifier {
+    pub fn new() -> Self {
+        Self {
+            observers: Vec::new(),
+        }
+    }
+
+    pub fn add_observer(&mut self, observer: Arc<dyn EvolutionObserver>) {
+        self.observers.push(observer);
+    }
+
+    pub fn notify(&self, event: EvolutionEvent) {
+        for observer in &self.observers {
+            observer.notify(event.clone());
+        }
+    }
+}
+
+impl Default for EvolutionNotifier {
+    fn default() -> Self {
+        Self::new()
+    }
+}

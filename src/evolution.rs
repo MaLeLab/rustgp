@@ -18,8 +18,11 @@ use rand::rngs::StdRng;
 use rayon::prelude::*;
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::types::Fprec;
+use crate::ui::{EvolutionEvent, EvolutionNotifier};
+use crate::utils::format_fitness_value;
 
 pub fn evolve(
     generations: usize,
@@ -31,18 +34,21 @@ pub fn evolve(
     variables: &Variables,
     target_index: usize,
     mut rng: &mut StdRng,
-    pstdout: bool,
-    no_progress: bool,
+    notifier: EvolutionNotifier
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
-    let init_pb = ProgressBar::new(population_size as u64);
-    init_pb.set_draw_target(create_draw_target(no_progress, pstdout));
-    init_pb.set_style(
-        ProgressStyle::with_template(
-            "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})",
-        )?
-        .progress_chars("█▉▊▋▌▍▎▏ "),
-    );
+    notifier.notify(EvolutionEvent::PopulationInitStart {
+        total_size: population_size
+    });
+
+    // let init_pb = ProgressBar::new(population_size as u64);
+    // init_pb.set_draw_target(create_draw_target(no_progress, pstdout));
+    // init_pb.set_style(
+    //     ProgressStyle::with_template(
+    //         "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})",
+    //     )?
+    //     .progress_chars("█▉▊▋▌▍▎▏ "),
+    // );
 
     #[cfg(any(feature = "vectorized", feature = "compiled"))]
     let (vect_data, target_vec) = {
@@ -65,6 +71,7 @@ pub fn evolve(
     
     let mut population: Vec<Individual> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
+    let created_individuals = AtomicUsize::new(0);
 
     while population.len() < population_size {
         let mut candidates: Vec<Node> = Vec::with_capacity(population_size);
@@ -107,31 +114,51 @@ pub fn evolve(
             );
 
             ind.fitness = Some(fitness);
-            init_pb.inc(1);
+            let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
+
+            notifier.notify(EvolutionEvent::PopulationInitProgress {
+                current: current,
+                total: population_size,
+            });
+
         });
         population.extend(tobe);
     }
 
     population_pareto_sort(&mut population);
-    init_pb.finish_and_clear();
-    println!("✅ Popolazione iniziale creata e valutata!");
+    // init_pb.finish_and_clear();
+    // println!("✅ Popolazione iniziale creata e valutata!");
     let initial_diversity = calculate_diversity(&population);
-    println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
+    let init_elapsed = start_time.elapsed();
+    notifier.notify(EvolutionEvent::PopulationInitComplete {
+        diversity: initial_diversity,
+        elapsed: init_elapsed,
+    });
 
-    println!("\n🚀 === INIZIO EVOLUZIONE ===");
 
-    let pb = ProgressBar::new(generations as u64);
-    pb.set_draw_target(create_draw_target(no_progress, pstdout));
-    pb.set_style(
-        ProgressStyle::with_template(
-            "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}",
-        )?
-        .progress_chars("██▇▆▅▄▃▂  "),
-    );
+    // println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
+
+    // println!("\n🚀 === INIZIO EVOLUZIONE ===");
+
+    // let pb = ProgressBar::new(generations as u64);
+    // pb.set_draw_target(create_draw_target(no_progress, pstdout));
+    // pb.set_style(
+    //     ProgressStyle::with_template(
+    //         "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}",
+    //     )?
+    //     .progress_chars("██▇▆▅▄▃▂  "),
+    // );
+
+    notifier.notify(EvolutionEvent::GenerationStart {
+        generation: 0,
+        total_generations: generations,
+    });
+
 
     let worst_fitness = vec![Fprec::INFINITY];
 
     for generation in 0..generations {
+        let gen_start = Instant::now();
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
         let best_validation = evaluate_individual(
@@ -219,16 +246,25 @@ pub fn evolve(
 
         let cache_ratio = get_cache_hit_ratio();
         let diversity = calculate_diversity(&population);
-        if no_progress {
-            println!("gen: {} | {} | {} | Cache: {:.1}% | Div: {:.1}%", generation, fitness_display, fitness_val_display, cache_ratio, diversity);
-        } else {
-            pb.set_message(format!(
-                "{} | {} | Cache: {:.1}% | Div: {:.1}%",
-                fitness_display, fitness_val_display, cache_ratio, diversity
-            ));
-            pb.set_position(generation as u64);
-        }
-        
+        // if no_progress {
+        //     println!("gen: {} | {} | {} | Cache: {:.1}% | Div: {:.1}%", generation, fitness_display, fitness_val_display, cache_ratio, diversity);
+        // } else {
+        //     pb.set_message(format!(
+        //         "{} | {} | Cache: {:.1}% | Div: {:.1}%",
+        //         fitness_display, fitness_val_display, cache_ratio, diversity
+        //     ));
+        //     pb.set_position(generation as u64);
+        // }
+        notifier.notify(EvolutionEvent::GenerationComplete {
+            generation,
+            best_fitness: best_fitness.clone(),
+            best_validation,
+            cache_hit_ratio: cache_ratio,
+            diversity,
+            elapsed: gen_start.elapsed(),
+        });
+
+
         seen_hashes.clear();
 
         let mut combined_population = population.clone();
@@ -256,31 +292,39 @@ pub fn evolve(
         fitness_function.as_ref(),
     );
 
-    pb.finish_with_message(format!(
-        "Finale training: {} | Finale validation : {}",
-        format_fitness_value(best_fitness),
-        format_fitness_value(&best_validation)
-    ));
+    // pb.finish_with_message(format!(
+    //     "Finale training: {} | Finale validation : {}",
+    //     format_fitness_value(best_fitness),
+    //     format_fitness_value(&best_validation)
+    // ));
 
     let total_time = start_time.elapsed();
     let final_diversity = calculate_diversity(&population);
-    println!("\n🎯 === RISULTATI FINALI ===");
-    println!(
-        "⏱️  Tempo totale: {}h {}m {:.2}s",
-        total_time.as_secs() / 3600,
-        (total_time.as_secs() % 3600) / 60,
-        total_time.as_secs_f64() % 60.0
-    );
-    println!(
-        "🏆 Migliore fitness: {}",
-        format_fitness_value(best_fitness)
-    );
-    println!(
-        "🏆 Migliore validation: {}",
-        format_fitness_value(&best_validation)
-    );
-    println!("🌈 Diversità finale: {:.1}%", final_diversity);
-    println!("🧮 Migliore individuo: {}", best_individual.describe());
+    // println!("\n🎯 === RISULTATI FINALI ===");
+    // println!(
+    //     "⏱️  Tempo totale: {}h {}m {:.2}s",
+    //     total_time.as_secs() / 3600,
+    //     (total_time.as_secs() % 3600) / 60,
+    //     total_time.as_secs_f64() % 60.0
+    // );
+    // println!(
+    //     "🏆 Migliore fitness: {}",
+    //     format_fitness_value(best_fitness)
+    // );
+    // println!(
+    //     "🏆 Migliore validation: {}",
+    //     format_fitness_value(&best_validation)
+    // );
+    // println!("🌈 Diversità finale: {:.1}%", final_diversity);
+    // println!("🧮 Migliore individuo: {}", best_individual.describe());
+    notifier.notify(EvolutionEvent::EvolutionComplete {
+        final_fitness: best_fitness.clone(),
+        final_validation: best_validation.clone(),
+        final_diversity,
+        best_individual: best_individual.describe(),
+        total_elapsed: start_time.elapsed(),
+    });
+
     Ok(())
 }
 
@@ -440,22 +484,4 @@ fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
     } else {
         ProgressDrawTarget::stderr()
     }
-}
-
-fn format_fitness_value(value: &Vec<Fprec>) -> String {
-    let values = value
-        .iter()
-        .map(|&x| {
-            if x == Fprec::INFINITY {
-                "∞".to_string()
-            } else if x > 1e6 {
-                format!("{:.2e}", x)
-            } else {
-                format!("{:.4}", x)
-            }
-        })
-        .collect::<Vec<String>>()
-        .join(",");
-
-    format!("[{}]", values)
 }
