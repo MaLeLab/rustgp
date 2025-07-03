@@ -15,6 +15,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Progress tracking with visual indicators
 - LRU caching for optimization
 - Robust error handling
+- Configurable precision (32-bit or 64-bit floating point)
 
 ## Command Line Usage
 
@@ -274,37 +275,47 @@ cargo run --
 ```
 ### Build Options
 ``` bash
-# Standard build
+# Standard build (64-bit precision)
 cargo build --release
 
 # With vectorized operations (if available)
 cargo build --release --features vectorized
 
-# Run with vectorized features e function set personalizzato
-cargo run --release --features vectorized --
---dataset data.csv
---variables 0,1,2
---target 3
---header
+# With 32-bit precision for memory efficiency
+cargo build --release --features float32
+
+# Combined features for maximum optimization
+cargo build --release --features vectorized,float32
+
+# Run with specific features
+cargo run --release --features vectorized,float32 -- \
+--dataset data.csv \
+--variables 0,1,2 \
+--target 3 \
+--header \
 --fset sum,sub,mul,div,pow
 ```
 
 ## Dependencies
-- (0.9.1) - Random number generation for mutations and selections **rand**
-- (1.10.0) - Parallel computation for population evolution **rayon**
-- (0.15.6) - N-dimensional arrays for data handling **ndarray**
-- (4.5.40) - Command line argument parsing **clap**
-- (0.17.11) - Progress bars and status indicators **indicatif**
-- (1.17.0) - CPU core detection for optimal parallelization **num_cpus**
-- (1.0.98) - Simplified error handling and propagation **anyhow**
-- **once_cell** (1.21.3) - Thread-safe lazy static initialization
-- **lru** (0.12.5) - LRU cache implementation for performance optimization
+- rand (0.9.1) - Random number generation for mutations and selections **rand**
+- rayon (1.10.0) - Parallel computation for population evolution **rayon**
+- ndarray (0.15.6) - N-dimensional arrays for data handling **ndarray**
+- clap (4.5.40) - Command line argument parsing **clap**
+- indicatiff (0.17.11) - Progress bars and status indicators **indicatif**
+- num_cpus (1.17.0) - CPU core detection for optimal parallelization **num_cpus**
+- anyhow (1.0.98) - Simplified error handling and propagation **anyhow**
+- once_cell (1.21.3) - Thread-safe lazy static initialization **once_cell**
+- lru (0.12.5) - LRU cache implementation for performance optimization **lru**
+
 
 ## Performance
 - Utilizes all available CPU cores through Rayon parallelization
-- **Customizable function sets reduce search space and improve convergence**
+- Customizable function sets reduce search space and improve convergence
 - LRU caching reduces redundant computations
 - Progress tracking provides real-time feedback during evolution
+- Multiple evaluation modes for different performance profiles
+- Configurable precision for memory efficiency
+
 
 ## Roadmap & TODO List
 
@@ -319,6 +330,9 @@ cargo run --release --features vectorized --
 - ✔️ **Customizable Function Set** - Granular control over available mathematical operations
 - ✔️ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II) with Lexicographic order
 - ✔️ **Selectable Fitness Functions** - Multiple fitness evaluation methods (MSE, MAE, R²)
+- ✔️ **Configurable Cache Size** - Customizable LRU cache size for memory optimization
+- ✔️ **Configurable Precision** - Support for 32-bit floating point precision for memory efficiency
+
 
 
 ### 🚧 In Development
@@ -331,6 +345,8 @@ cargo run --release --features vectorized --
 - ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
 - ❌ **Early Stopping** - Automatic termination based on convergence criteria
 - ❌ **Model Export** - Export models to standard formats (ONNX, JSON, C++)
+- ❌ **Compiled Evaluation Mode** - Specialized evaluation mode for improved performance
+
 
 #### 🔧 Technical Improvements
 - ❌ **GPU Acceleration** - CUDA/OpenCL support for GPU computation

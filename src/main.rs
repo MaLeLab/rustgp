@@ -73,6 +73,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
     println!("🐌 Modalità scalare attivata!");
+    
+    #[cfg(feature = "float32")]
+    println!("📏 Precisione a 32bit");
 
 
     let args = Args::parse();
