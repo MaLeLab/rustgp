@@ -58,7 +58,7 @@ struct Args {
     no_progress: bool,
     #[arg(long, help = "Dimensione cache  (default: 10000)", default_value_t = 10000)]
     cache_size: usize,
-    #[arg(long, help = "Tipo di output: progress, console, minimal", default_value = "progress")]
+    #[arg(long, help = "Tipo di output: progress, tui", default_value = "progress")]
     output_type: String,
 
 
@@ -71,26 +71,27 @@ struct Individual {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
-    println!("🔢 Modalità vettorizzata attivata!");
-
-    #[cfg(all(feature = "compiled", not(feature = "vectorized")))]
-    println!("🚀 Modalità compilata attivata!");
-
-    #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-    println!("🐌 Modalità scalare attivata!");
-
-    #[cfg(feature = "float32")]
-    println!("📏 Precisione a 32bit");
-
-
     let args = Args::parse();
     
     if args.variables.is_empty() {
         return Err(Box::from(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables")));
     }
     initialize_cache(args.cache_size)?;
-    println!("💾 Cache inizializzata - {}", args.cache_size);
+    if args.output_type != "tui" {
+        #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
+        println!("🔢 Modalità vettorizzata attivata!");
+
+        #[cfg(all(feature = "compiled", not(feature = "vectorized")))]
+        println!("🚀 Modalità compilata attivata!");
+
+        #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+        println!("🐌 Modalità scalare attivata!");
+
+        #[cfg(feature = "float32")]
+        println!("📏 Precisione a 32bit");
+        println!("💾 Cache inizializzata - {}", args.cache_size);
+    }
+
 
     let no_progress = args.no_progress;
     let pstdout = args.pstdout;
@@ -98,11 +99,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fset = match &args.fset {
         Some(fset_strings) => {
             let parsed_fset = parse_function_set(fset_strings)?;
-            println!("🔧 Function set personalizzato: {:?}", parsed_fset);
+            if args.output_type != "tui" {
+                println!("🔧 Function set personalizzato: {:?}", parsed_fset);
+            }
+
             Some(parsed_fset)
         },
         None => {
-            println!("🔧 Function set: completo (default)");
+            if args.output_type != "tui" {
+                println!("🔧 Function set: completo (default)");
+            }
+
             None
         }
     };
@@ -119,23 +126,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .num_threads(cores_to_use)
         .build_global()
         .context("Errore nella configurazione del thread pool")?;
-
-    println!("🖥️  Core disponibili: {}", available_cores);
-    println!("⚡ Core utilizzati: {}", cores_to_use);
+    
 
     let separator = args.separator.unwrap_or_else(|| detect_separator(&args.dataset));
-    
-    println!("📂 Lettura file: {}", args.dataset.display());
-    println!("🔧 Separatore: {}", match separator {
-        '\t' => "TAB".to_string(),
-        ',' => "COMMA".to_string(),
-        _ => format!("'{}'", separator)
-    });
-    println!("📋 Header: {}", if args.header { "sì" } else { "no" });
-    println!("📊 Colonne variabili: {:?}", args.variables);
-    println!("🎯 Colonna target: {}", args.target);
-    
 
+    if args.output_type != "tui" {
+        println!("🖥️  Core disponibili: {}", available_cores);
+        println!("⚡ Core utilizzati: {}", cores_to_use);
+        println!("📂 Lettura file: {}", args.dataset.display());
+        println!("🔧 Separatore: {}", match separator {
+            '\t' => "TAB".to_string(),
+            ',' => "COMMA".to_string(),
+            _ => format!("'{}'", separator)
+        });
+        println!("📋 Header: {}", if args.header { "sì" } else { "no" });
+        println!("📊 Colonne variabili: {:?}", args.variables);
+        println!("🎯 Colonna target: {}", args.target);
+    }
+    
     let (data, variable_names) = read_data_file(
         &args.dataset,
         separator,
@@ -156,19 +164,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let training = data[range[0]..range[1]].to_vec();
     let validation = data[vrange[0]..vrange[1]].to_vec();
-
-    println!("📊 Righe di training: {}", training.len());
-    println!("📚 Addestramento da {} a {}", range[0], range[1]);
-    println!("📊 Righe di validazione: {}", validation.len());
-    println!("👌 Validazione da {} a {}", vrange[0], vrange[1]);
+    
 
     let seed = args.seed.unwrap_or_else(|| {
         let random_seed = 12345u64; // Usa un seed fisso se non specificato
-        println!("🎲 Seed fisso (non specificato): {}", random_seed);
+        if args.output_type != "tui" {
+            println!("🎲 Seed fisso (non specificato): {}", random_seed);
+        }
         random_seed
     });
 
-    println!("🎲 Seed utilizzato: {}", seed);
+    
 
     let mut rng = StdRng::seed_from_u64(seed);
     
@@ -177,12 +183,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         names: variable_names,
     };
     let target_index = args.variables.len();
-
-    println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
-    println!("👥 Dimensione popolazione: {}", population_size);
-    println!("🔄 Generazioni: {}", generations);
+    if args.output_type != "tui" {
+        println!("📊 Righe di training: {}", training.len());
+        println!("📚 Addestramento da {} a {}", range[0], range[1]);
+        println!("📊 Righe di validazione: {}", validation.len());
+        println!("👌 Validazione da {} a {}", vrange[0], vrange[1]);
+        println!("🎲 Seed utilizzato: {}", seed);
+        println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
+        println!("👥 Dimensione popolazione: {}", population_size);
+        println!("🔄 Generazioni: {}", generations);
+    }
+    
     let mut notifier = EvolutionNotifier::new();
+    let mut tui_observer_opt = None;
     match args.output_type.as_str() {
+        "tui" => {
+            let tui_observer = Arc::new(TuiObserver::new()?);
+            notifier.add_observer(tui_observer.clone());
+            tui_observer_opt = Some(tui_observer);
+
+        },
         "progress" => {
             notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
         },
@@ -190,10 +210,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
         }
     }
-
-
-
-    evolve(
+    
+    let result = evolve(
         generations,
         population_size,
         fset,
@@ -204,9 +222,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         target_index,
         &mut rng,
         notifier
-    )?;
+    );
 
-    Ok(())
+
+    if let Some(tui_observer) = tui_observer_opt {
+        if result.is_ok() {
+            // Solo se l'evoluzione è terminata correttamente, attendiamo l'input dell'utente
+            tui_observer.wait_for_user_input()?;
+        }
+    }
+    
+    result
+
 }
 
 fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn std::error::Error>> {

@@ -15,6 +15,7 @@ pub enum EvolutionEvent {
         generation: usize,
         best_fitness: Vec<Fprec>,
         best_validation: Vec<Fprec>,
+        best_individual: String,
         cache_hit_ratio: Fprec,
         diversity: Fprec,
         elapsed: std::time::Duration,

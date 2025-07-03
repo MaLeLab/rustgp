@@ -255,22 +255,25 @@ pub fn evolve(
         //     ));
         //     pb.set_position(generation as u64);
         // }
+
         notifier.notify(EvolutionEvent::GenerationComplete {
             generation,
             best_fitness: best_fitness.clone(),
             best_validation,
+            best_individual: population[0].tree.describe().clone(),
             cache_hit_ratio: cache_ratio,
             diversity,
             elapsed: gen_start.elapsed(),
         });
-
-
+        
         seen_hashes.clear();
 
         let mut combined_population = population.clone();
         combined_population.extend(new_population);
         population_pareto_sort(&mut combined_population);
         population = combined_population[..population_size].to_vec();
+
+        
     }
 
     let best_individual = &population[0].tree;

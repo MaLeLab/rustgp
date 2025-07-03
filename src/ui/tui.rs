@@ -1,0 +1,562 @@
+use crate::ui::{EvolutionEvent, EvolutionObserver};
+use crate::types::Fprec;
+use crate::utils::format_fitness_value;
+use anyhow::Result;
+use crossterm::{
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode},
+    execute,
+    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use ratatui::{
+    backend::{Backend, CrosstermBackend},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    symbols,
+    Terminal,
+    text::{Line, Span},
+    widgets::{
+        Axis, Block, Borders, Chart, Dataset, Gauge, LineGauge, List, ListItem, Paragraph, Wrap,
+    },
+};
+use std::collections::VecDeque;
+use std::io;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+#[derive(Clone)]
+pub struct FitnessData {
+    pub generation: usize,
+    pub train_fitness: Vec<Fprec>,
+    pub validation_fitness: Vec<Fprec>,
+    pub diversity: Fprec,
+    pub cache_ratio: Fprec,
+    pub best_individual: String, // Aggiunto il migliore individuo per generazione
+}
+
+pub struct TuiObserver {
+    terminal: Arc<Mutex<Terminal<CrosstermBackend<io::Stdout>>>>,
+    fitness_history: Arc<Mutex<VecDeque<FitnessData>>>,
+    current_generation: Arc<Mutex<usize>>,
+    total_generations: Arc<Mutex<usize>>,
+    population_progress: Arc<Mutex<(usize, usize)>>, // (current, total)
+    status_message: Arc<Mutex<String>>,
+    best_individual: Arc<Mutex<String>>,
+    running: Arc<Mutex<bool>>,
+    evolution_completed: Arc<Mutex<bool>>,
+    evolution_started: Arc<Mutex<bool>>, // Nuovo flag per tracciare l'inizio dell'evoluzione
+    max_history: usize,
+}
+
+impl TuiObserver {
+    pub fn new() -> Result<Self> {
+        enable_raw_mode()?;
+        let mut stdout = io::stdout();
+        execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
+        let backend = CrosstermBackend::new(stdout);
+        let terminal = Terminal::new(backend)?;
+
+        let observer = TuiObserver {
+            terminal: Arc::new(Mutex::new(terminal)),
+            fitness_history: Arc::new(Mutex::new(VecDeque::new())),
+            current_generation: Arc::new(Mutex::new(0)),
+            total_generations: Arc::new(Mutex::new(0)),
+            population_progress: Arc::new(Mutex::new((0, 0))),
+            status_message: Arc::new(Mutex::new("Inizializzazione...".to_string())),
+            best_individual: Arc::new(Mutex::new("N/A".to_string())),
+            running: Arc::new(Mutex::new(true)),
+            evolution_completed: Arc::new(Mutex::new(false)),
+            evolution_started: Arc::new(Mutex::new(false)),
+            max_history: 100,
+        };
+
+        // Avvia il thread di rendering
+        observer.start_render_thread()?;
+
+        Ok(observer)
+    }
+
+    fn start_render_thread(&self) -> Result<()> {
+        let terminal = self.terminal.clone();
+        let fitness_history = Arc::clone(&self.fitness_history);
+        let current_generation = Arc::clone(&self.current_generation);
+        let total_generations = Arc::clone(&self.total_generations);
+        let population_progress = Arc::clone(&self.population_progress);
+        let status_message = Arc::clone(&self.status_message);
+        let best_individual = Arc::clone(&self.best_individual);
+        let running = Arc::clone(&self.running);
+        let evolution_completed = Arc::clone(&self.evolution_completed);
+        let evolution_started = Arc::clone(&self.evolution_started);
+
+        thread::spawn(move || {
+            let mut last_render = std::time::Instant::now();
+
+            while *running.lock().unwrap() {
+                // Controlla eventi keyboard
+                if crossterm::event::poll(Duration::from_millis(16)).unwrap_or(false) {
+                    if let Ok(Event::Key(key)) = event::read() {
+                        if key.code == KeyCode::Char('q') || key.code == KeyCode::Esc {
+                            *running.lock().unwrap() = false;
+                            break;
+                        }
+                    }
+                }
+
+                // Limita il refresh rate
+                if last_render.elapsed() >= Duration::from_millis(100) {
+                    let mut terminal = terminal.lock().unwrap();
+                    let _ = terminal.draw(|f| {
+                        draw_ui(
+                            f,
+                            &fitness_history,
+                            &current_generation,
+                            &total_generations,
+                            &population_progress,
+                            &status_message,
+                            &best_individual,
+                            &evolution_completed,
+                            &evolution_started,
+                        );
+                    });
+                    last_render = std::time::Instant::now();
+                }
+
+                thread::sleep(Duration::from_millis(16));
+            }
+        });
+
+        Ok(())
+    }
+
+    pub fn wait_for_user_input(&self) -> Result<()> {
+        // Imposta il flag di completamento per modificare l'interfaccia
+        *self.evolution_completed.lock().unwrap() = true;
+
+        // Continua ad attendere finché il thread di rendering è attivo
+        while *self.running.lock().unwrap() {
+            thread::sleep(Duration::from_millis(100));
+        }
+
+        Ok(())
+    }
+
+    fn cleanup(&self) -> Result<()> {
+        *self.running.lock().unwrap() = false;
+        thread::sleep(Duration::from_millis(200)); // Aspetta che il thread termini
+        
+        disable_raw_mode()?;
+        execute!(
+            io::stdout(),
+            LeaveAlternateScreen,
+            DisableMouseCapture
+        )?;
+        Ok(())
+    }
+}
+
+impl Drop for TuiObserver {
+    fn drop(&mut self) {
+        let _ = self.cleanup();
+    }
+}
+
+impl EvolutionObserver for TuiObserver {
+    fn notify(&self, event: EvolutionEvent) {
+        match event {
+            EvolutionEvent::PopulationInitStart { total_size } => {
+                *self.population_progress.lock().unwrap() = (0, total_size);
+                *self.status_message.lock().unwrap() = "Inizializzazione popolazione...".to_string();
+                *self.evolution_started.lock().unwrap() = false;
+            }
+            EvolutionEvent::PopulationInitProgress { current, total } => {
+                *self.population_progress.lock().unwrap() = (current, total);
+                *self.status_message.lock().unwrap() = format!("Inizializzazione popolazione... {}/{}", current, total);
+            }
+            EvolutionEvent::PopulationInitComplete { diversity, elapsed } => {
+                *self.status_message.lock().unwrap() = format!(
+                    "Popolazione pronta - Diversità: {:.1}%",
+                    diversity
+                );
+                *self.evolution_started.lock().unwrap() = true;
+            }
+            EvolutionEvent::GenerationStart { generation, total_generations } => {
+                *self.current_generation.lock().unwrap() = generation;
+                *self.total_generations.lock().unwrap() = total_generations;
+                *self.status_message.lock().unwrap() = format!(
+                    "Generazione {}/{} in corso...", 
+                    generation, 
+                    total_generations
+                );
+                *self.evolution_started.lock().unwrap() = true;
+            }
+            EvolutionEvent::GenerationComplete {
+                generation,
+                best_fitness,
+                best_validation,
+                best_individual,
+                cache_hit_ratio,
+                diversity,
+                elapsed: _,
+            } => {
+                // Aggiorna la generazione corrente
+                *self.current_generation.lock().unwrap() = generation;
+                
+                *self.best_individual.lock().unwrap() = best_individual.clone();
+                
+                // Aggiorna la cronologia fitness
+                let mut history = self.fitness_history.lock().unwrap();
+                history.push_back(FitnessData {
+                    generation,
+                    train_fitness: best_fitness.clone(),
+                    validation_fitness: best_validation.clone(),
+                    diversity,
+                    cache_ratio: cache_hit_ratio,
+                    best_individual: best_individual.clone(), // Memorizza anche nella cronologia
+                });
+
+                // Mantieni solo gli ultimi N punti
+                if history.len() > self.max_history {
+                    history.pop_front();
+                }
+
+                // Aggiorna il messaggio di stato
+                *self.status_message.lock().unwrap() = format!(
+                    "Generazione {} completata - Train: {} | Val: {}", 
+                    generation,
+                    format_fitness_value(&best_fitness),
+                    format_fitness_value(&best_validation)
+                );
+            }
+            EvolutionEvent::EvolutionComplete {
+                best_individual,
+                final_fitness,
+                final_validation,
+                final_diversity,
+                total_elapsed,
+            } => {
+                // Aggiorna con il migliore individuo finale
+                *self.best_individual.lock().unwrap() = best_individual.clone();
+                *self.status_message.lock().unwrap() = format!(
+                    "🏆 Evoluzione completata in {:.2}s - Premi 'q' o 'ESC' per uscire",
+                    total_elapsed.as_secs_f64()
+                );
+                *self.evolution_completed.lock().unwrap() = true;
+            }
+        }
+    }
+}
+
+fn draw_ui(
+    f: &mut ratatui::Frame,
+    fitness_history: &Arc<Mutex<VecDeque<FitnessData>>>,
+    current_generation: &Arc<Mutex<usize>>,
+    total_generations: &Arc<Mutex<usize>>,
+    population_progress: &Arc<Mutex<(usize, usize)>>,
+    status_message: &Arc<Mutex<String>>,
+    best_individual: &Arc<Mutex<String>>,
+    evolution_completed: &Arc<Mutex<bool>>,
+    evolution_started: &Arc<Mutex<bool>>,
+) {
+    // Layout principale: barra progresso + grafici + statistiche
+    let main_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3),  // Barra di progresso
+            Constraint::Min(12),    // Grafici (spazio maggiore)
+            Constraint::Length(8),  // Statistiche e migliore individuo
+        ])
+        .split(f.area());
+
+    // Barra di progresso (sempre visibile)
+    draw_progress_bar(
+        f,
+        main_chunks[0],
+        current_generation,
+        total_generations,
+        population_progress,
+        status_message,
+        evolution_completed,
+        evolution_started,
+    );
+
+    // Grafici (più evidenti)
+    draw_charts(f, main_chunks[1], fitness_history, total_generations);
+
+    // Statistiche (sempre visibili)
+    draw_bottom_stats(f, main_chunks[2], fitness_history, best_individual, evolution_completed);
+}
+
+fn draw_progress_bar(
+    f: &mut ratatui::Frame,
+    area: Rect,
+    current_generation: &Arc<Mutex<usize>>,
+    total_generations: &Arc<Mutex<usize>>,
+    population_progress: &Arc<Mutex<(usize, usize)>>,
+    status_message: &Arc<Mutex<String>>,
+    evolution_completed: &Arc<Mutex<bool>>,
+    evolution_started: &Arc<Mutex<bool>>,
+) {
+    let current = *current_generation.lock().unwrap();
+    let total = *total_generations.lock().unwrap();
+    let (pop_current, pop_total) = *population_progress.lock().unwrap();
+    let status = status_message.lock().unwrap().clone();
+    let is_completed = *evolution_completed.lock().unwrap();
+    let is_started = *evolution_started.lock().unwrap();
+
+    let (progress, progress_text) = if is_completed {
+        (100.0, "100%".to_string())
+    } else if is_started && total > 0 {
+        // Durante l'evoluzione, usa le generazioni
+        let prog = (current as f64 / total as f64) * 100.0;
+        (prog, format!("{:.1}%", prog))
+    } else if pop_total > 0 {
+        // Durante l'inizializzazione, usa la popolazione
+        let prog = (pop_current as f64 / pop_total as f64) * 100.0;
+        (prog, format!("{:.1}%", prog))
+    } else {
+        (0.0, "0%".to_string())
+    };
+
+    let (gauge_style, title_text) = if is_completed {
+        (
+            Style::default().fg(Color::LightGreen),
+            "🏆 Evoluzione Completata"
+        )
+    } else if is_started {
+        (
+            Style::default().fg(Color::Blue),
+            "🧬 Evoluzione in Corso"
+        )
+    } else {
+        (
+            Style::default().fg(Color::Yellow),
+            "⚙️ Inizializzazione"
+        )
+    };
+
+    let gauge = Gauge::default()
+        .block(Block::default()
+            .borders(Borders::ALL)
+            .title(title_text)
+            .title_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+        )
+        .gauge_style(gauge_style)
+        .percent(progress as u16)
+        .label(format!("{} - {}", status, progress_text))
+        .use_unicode(true);
+
+    f.render_widget(gauge, area);
+}
+
+fn draw_charts(
+    f: &mut ratatui::Frame,
+    area: Rect,
+    fitness_history: &Arc<Mutex<VecDeque<FitnessData>>>,
+    total_generations: &Arc<Mutex<usize>>,
+) {
+    let history = fitness_history.lock().unwrap();
+    let max_generations = *total_generations.lock().unwrap();
+    
+    if history.is_empty() {
+        let placeholder = Paragraph::new("⏳ In attesa di dati dall'evoluzione...")
+            .block(Block::default()
+                .borders(Borders::ALL)
+                .title("📊 Monitoraggio Evoluzione")
+                .title_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+                .border_style(Style::default().fg(Color::Gray))
+            )
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(Color::Gray));
+        f.render_widget(placeholder, area);
+        return;
+    }
+
+    // Prepara i dati per i grafici
+    let mut train_data = Vec::new();
+    let mut validation_data = Vec::new();
+    let mut diversity_data = Vec::new();
+
+    for data in history.iter() {
+        let x = data.generation as f64;
+        let train_y = data.train_fitness.first().copied().unwrap_or(Fprec::INFINITY);
+        let val_y = data.validation_fitness.first().copied().unwrap_or(Fprec::INFINITY);
+        
+        if train_y != Fprec::INFINITY && train_y.is_finite() {
+            train_data.push((x, train_y as f64));
+        }
+        if val_y != Fprec::INFINITY && val_y.is_finite() {
+            validation_data.push((x, val_y as f64));
+        }
+        diversity_data.push((x, data.diversity as f64));
+    }
+
+    // Layout per i grafici (fitness + diversità)
+    let chart_areas = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(75), Constraint::Percentage(25)])
+        .split(area);
+
+    // ASSE X FISSO: usa il numero totale di generazioni se disponibile, altrimenti un valore di default
+    let fixed_x_bounds = if max_generations > 0 {
+        [0.0, max_generations as f64]
+    } else {
+        [0.0, 100.0] // Default a 100 generazioni se non ancora noto
+    };
+
+    // Grafico fitness (più grande e più evidente)
+    if !train_data.is_empty() || !validation_data.is_empty() {
+        let mut datasets = Vec::new();
+        
+        if !train_data.is_empty() {
+            datasets.push(
+                Dataset::default()
+                    .name("🎯 Training")
+                    .marker(symbols::Marker::Dot) // Marker più grosso
+                    .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+                    .data(&train_data),
+            );
+        }
+        
+        if !validation_data.is_empty() {
+            datasets.push(
+                Dataset::default()
+                    .name("✅ Validation")
+                    .marker(symbols::Marker::Dot) // Marker più grosso
+                    .style(Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD))
+                    .data(&validation_data),
+            );
+        }
+
+        let all_data: Vec<f64> = train_data.iter().chain(validation_data.iter())
+            .map(|(_, y)| *y)
+            .collect();
+        
+        let (min_y, max_y) = if !all_data.is_empty() {
+            let min = all_data.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+            let max = all_data.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
+            let padding = (max - min) * 0.1;
+            (min - padding, max + padding)
+        } else {
+            (0.0, 1.0)
+        };
+
+        let chart = Chart::new(datasets)
+            .block(Block::default()
+                .borders(Borders::ALL)
+                .title("📈 Fitness Evolution")
+                .title_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+                .border_style(Style::default().fg(Color::Blue))
+            )
+            .x_axis(
+                Axis::default()
+                    .title("Generazione")
+                    .style(Style::default().fg(Color::White))
+                    .bounds(fixed_x_bounds) // ASSE X FISSO
+            )
+            .y_axis(
+                Axis::default()
+                    .title("Fitness")
+                    .style(Style::default().fg(Color::White))
+                    .bounds([min_y, max_y])
+            );
+
+        f.render_widget(chart, chart_areas[0]);
+    }
+
+    // Grafico diversità (più evidente)
+    if !diversity_data.is_empty() {
+        let diversity_dataset = Dataset::default()
+            .name("🌈 Diversità")
+            .marker(symbols::Marker::Dot) // Marker più grosso
+            .style(Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))
+            .data(&diversity_data);
+
+        let chart = Chart::new(vec![diversity_dataset])
+            .block(Block::default()
+                .borders(Borders::ALL)
+                .title("🌈 Diversità")
+                .title_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+                .border_style(Style::default().fg(Color::Green))
+            )
+            .x_axis(
+                Axis::default()
+                    .title("Gen")
+                    .style(Style::default().fg(Color::White))
+                    .bounds(fixed_x_bounds) // ASSE X FISSO
+            )
+            .y_axis(
+                Axis::default()
+                    .title("%")
+                    .style(Style::default().fg(Color::White))
+                    .bounds([0.0, 100.0]) // Anche l'asse Y della diversità è fisso
+            );
+
+        f.render_widget(chart, chart_areas[1]);
+    }
+}
+
+fn draw_bottom_stats(
+    f: &mut ratatui::Frame,
+    area: Rect,
+    fitness_history: &Arc<Mutex<VecDeque<FitnessData>>>,
+    best_individual: &Arc<Mutex<String>>,
+    evolution_completed: &Arc<Mutex<bool>>,
+) {
+    let bottom_areas = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(area);
+
+    // Statistiche a sinistra
+    let history = fitness_history.lock().unwrap();
+    let is_completed = *evolution_completed.lock().unwrap();
+    
+    let current_stats = if let Some(latest) = history.back() {
+        vec![
+            ListItem::new(format!("🔢 Generazione: {}", latest.generation)),
+            ListItem::new(format!("🎯 Training: {}", format_fitness_value(&latest.train_fitness))),
+            ListItem::new(format!("✅ Validation: {}", format_fitness_value(&latest.validation_fitness))),
+            ListItem::new(format!("🌈 Diversità: {:.1}%", latest.diversity)),
+            ListItem::new(format!("💾 Cache Hit: {:.1}%", latest.cache_ratio)),
+        ]
+    } else {
+        vec![ListItem::new("📊 Nessun dato disponibile")]
+    };
+
+    let stats_title = if is_completed {
+        "📊 Statistiche Finali"
+    } else {
+        "📊 Statistiche Attuali"
+    };
+
+    let stats_list = List::new(current_stats)
+        .block(Block::default()
+            .borders(Borders::ALL)
+            .title(stats_title)
+            .title_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+            .border_style(Style::default().fg(Color::Yellow))
+        )
+        .style(Style::default().fg(Color::White));
+
+    f.render_widget(stats_list, bottom_areas[0]);
+
+    // Migliore individuo a destra (ora aggiornato ogni generazione!)
+    let best_expr = best_individual.lock().unwrap().clone();
+    let best_title = if is_completed {
+        "🏆 Migliore Soluzione Finale"
+    } else {
+        "🏆 Migliore Corrente"
+    };
+
+    let best_paragraph = Paragraph::new(best_expr)
+        .block(Block::default()
+            .borders(Borders::ALL)
+            .title(best_title)
+            .title_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+            .border_style(Style::default().fg(Color::Magenta))
+        )
+        .wrap(Wrap { trim: true })
+        .style(Style::default().fg(Color::Yellow));
+
+    f.render_widget(best_paragraph, bottom_areas[1]);
+}
