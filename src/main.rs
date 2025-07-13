@@ -6,6 +6,7 @@ mod evolution;
 mod types;
 mod ui;
 mod utils;
+mod logger;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -21,6 +22,7 @@ use evolution::evolve;
 use nodes::initialize_cache;
 use types::Fprec;
 use ui::*;
+use logger::{CsvLogger, CsvMetrics};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -60,7 +62,10 @@ struct Args {
     cache_size: usize,
     #[arg(long, help = "Tipo di output: progress, tui", default_value = "progress")]
     output_type: String,
-
+    #[arg(long, help = "File CSV dove salvare le metriche")]
+    csv_output: Option<PathBuf>,
+    #[arg(long, value_delimiter = ',', help = "Metriche da salvare (best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual)")]
+    csv_metrics: Option<Vec<String>>,
 
 }
 
@@ -174,8 +179,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         random_seed
     });
 
-    
-
     let mut rng = StdRng::seed_from_u64(seed);
     
     let variables = Variables {
@@ -210,7 +213,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
         }
     }
-    
+
+    let csv_logger = if let Some(csv_path) = &args.csv_output {
+        let metrics_to_save = if let Some(ref metrics) = args.csv_metrics {
+            CsvLogger::validate_metrics(metrics)?
+        } else {
+            // Default: salva tutte le metriche
+            vec![
+                "best_fitness".to_string(),
+                "diversity".to_string(),
+                "training_fitness".to_string(),
+                "validation_fitness".to_string(),
+                "generation_time".to_string(),
+                "cache_hit_ratio".to_string(),
+                "best_individual".to_string(),
+            ]
+        };
+
+        if args.output_type != "tui" {
+            println!("📊 CSV output: {}", csv_path.display());
+            println!("📋 Metriche da salvare: {:?}", metrics_to_save);
+        }
+
+        Some(Arc::new(std::sync::Mutex::new(CsvLogger::new(csv_path.clone(), metrics_to_save)?)))
+    } else {
+        None
+    };
+
+
     let result = evolve(
         generations,
         population_size,
@@ -221,7 +251,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &variables,
         target_index,
         &mut rng,
-        notifier
+        notifier,
+        csv_logger
     );
 
 

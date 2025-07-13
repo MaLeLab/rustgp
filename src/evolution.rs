@@ -17,12 +17,14 @@ use rand::prelude::*;
 use rand::rngs::StdRng;
 use rayon::prelude::*;
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::types::Fprec;
 use crate::ui::{EvolutionEvent, EvolutionNotifier};
 use crate::utils::format_fitness_value;
+use crate::logger::{CsvLogger, CsvMetrics};
+use std::sync::{Arc, Mutex};
+
 
 pub fn evolve(
     generations: usize,
@@ -34,21 +36,13 @@ pub fn evolve(
     variables: &Variables,
     target_index: usize,
     mut rng: &mut StdRng,
-    notifier: EvolutionNotifier
+    notifier: EvolutionNotifier,
+    csv_logger: Option<Arc<Mutex<CsvLogger>>>
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     notifier.notify(EvolutionEvent::PopulationInitStart {
         total_size: population_size
     });
-
-    // let init_pb = ProgressBar::new(population_size as u64);
-    // init_pb.set_draw_target(create_draw_target(no_progress, pstdout));
-    // init_pb.set_style(
-    //     ProgressStyle::with_template(
-    //         "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})",
-    //     )?
-    //     .progress_chars("█▉▊▋▌▍▎▏ "),
-    // );
 
     #[cfg(any(feature = "vectorized", feature = "compiled"))]
     let (vect_data, target_vec) = {
@@ -126,28 +120,12 @@ pub fn evolve(
     }
 
     population_pareto_sort(&mut population);
-    // init_pb.finish_and_clear();
-    // println!("✅ Popolazione iniziale creata e valutata!");
     let initial_diversity = calculate_diversity(&population);
     let init_elapsed = start_time.elapsed();
     notifier.notify(EvolutionEvent::PopulationInitComplete {
         diversity: initial_diversity,
         elapsed: init_elapsed,
     });
-
-
-    // println!("🌈 Diversità iniziale: {:.1}%", initial_diversity);
-
-    // println!("\n🚀 === INIZIO EVOLUZIONE ===");
-
-    // let pb = ProgressBar::new(generations as u64);
-    // pb.set_draw_target(create_draw_target(no_progress, pstdout));
-    // pb.set_style(
-    //     ProgressStyle::with_template(
-    //         "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}",
-    //     )?
-    //     .progress_chars("██▇▆▅▄▃▂  "),
-    // );
 
     notifier.notify(EvolutionEvent::GenerationStart {
         generation: 0,
@@ -246,15 +224,25 @@ pub fn evolve(
 
         let cache_ratio = get_cache_hit_ratio();
         let diversity = calculate_diversity(&population);
-        // if no_progress {
-        //     println!("gen: {} | {} | {} | Cache: {:.1}% | Div: {:.1}%", generation, fitness_display, fitness_val_display, cache_ratio, diversity);
-        // } else {
-        //     pb.set_message(format!(
-        //         "{} | {} | Cache: {:.1}% | Div: {:.1}%",
-        //         fitness_display, fitness_val_display, cache_ratio, diversity
-        //     ));
-        //     pb.set_position(generation as u64);
-        // }
+        let gen_elapsed = gen_start.elapsed();
+
+        if let Some(ref logger) = csv_logger {
+            let metrics = CsvMetrics {
+                best_fitness: Some(best_fitness.clone()),
+                diversity: Some(diversity),
+                training_fitness: Some(best_fitness.clone()),
+                validation_fitness: Some(best_validation.clone()),
+                generation_time: Some(gen_elapsed),
+                cache_hit_ratio: Some(cache_ratio),
+                best_individual: Some(population[0].tree.describe()),
+            };
+
+            if let Ok(mut logger) = logger.lock() {
+                if let Err(e) = logger.log_generation(generation, &metrics) {
+                    eprintln!("Errore nel salvataggio CSV: {}", e);
+                }
+            }
+        }
 
         notifier.notify(EvolutionEvent::GenerationComplete {
             generation,
@@ -295,31 +283,8 @@ pub fn evolve(
         fitness_function.as_ref(),
     );
 
-    // pb.finish_with_message(format!(
-    //     "Finale training: {} | Finale validation : {}",
-    //     format_fitness_value(best_fitness),
-    //     format_fitness_value(&best_validation)
-    // ));
-
-    let total_time = start_time.elapsed();
     let final_diversity = calculate_diversity(&population);
-    // println!("\n🎯 === RISULTATI FINALI ===");
-    // println!(
-    //     "⏱️  Tempo totale: {}h {}m {:.2}s",
-    //     total_time.as_secs() / 3600,
-    //     (total_time.as_secs() % 3600) / 60,
-    //     total_time.as_secs_f64() % 60.0
-    // );
-    // println!(
-    //     "🏆 Migliore fitness: {}",
-    //     format_fitness_value(best_fitness)
-    // );
-    // println!(
-    //     "🏆 Migliore validation: {}",
-    //     format_fitness_value(&best_validation)
-    // );
-    // println!("🌈 Diversità finale: {:.1}%", final_diversity);
-    // println!("🧮 Migliore individuo: {}", best_individual.describe());
+
     notifier.notify(EvolutionEvent::EvolutionComplete {
         final_fitness: best_fitness.clone(),
         final_validation: best_validation.clone(),
