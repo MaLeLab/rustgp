@@ -18,6 +18,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Configurable precision (32-bit or 64-bit floating point)
 - Modular UI framework - Observer-based progress tracking with multiple output modes
 - Terminal User Interface (TUI) - Interactive real-time evolution monitoring
+- - CSV logging for evolution metrics tracking
 
 
 ## Command Line Usage
@@ -38,6 +39,8 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness 
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache_size 50000
 # Interactive TUI Mode**
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output_type tui
+# CSV logging for evolution metrics
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv_output results.csv --csv_metrics fitness,diversity,time
 
 ```
 
@@ -88,6 +91,16 @@ cargo run --
 --pop 1000
 --generations 300
 --fitness rsquared
+# CSV logging with comprehensive metrics
+cargo run --
+--dataset data/experiment.csv
+--variables 0,1,2,3
+--target 4
+--header
+--csv_output evolution_log.csv
+--csv_metrics fitness,diversity,time,cache_hits
+--pop 800
+--generations 500
 
 ```
 
@@ -120,6 +133,9 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--output_type` |  | Output mode: progress, tui                           | progress |
 | `--pstdout`     |  | Show progress bar on stdout                          | false |
 | `--no-progress` |  | Disable progress bar                                 | false |
+| `--csv_output`  |       | CSV file path for logging evolution metrics         | None |
+| `--csv_metrics` |       | Comma-separated list of metrics to log              | All metrics |
+
 
 ### Fitness Function Options
 The `--fitness` parameter allows you to select different fitness evaluation methods:
@@ -223,6 +239,16 @@ x1,x2,x3,target
 2.1 1.8 4.1 8.0 
 3.5 0.9 2.7 7.2
 ```
+
+### CSV Metrics Options
+The `--csv_metrics` parameter allows you to specify which metrics to log:
+- `fitness` - Best fitness value per generation
+- `diversity` - Population diversity metrics
+- `time` - Generation execution time
+- `cache_hits` - Cache hit ratio statistics
+- `generation` - Generation number
+- `population_size` - Current population size
+
 
 ### Real-world Examples
 ``` bash
@@ -364,7 +390,7 @@ cargo run --release --features vectorized,float32 -- \
 - ✔️ **Configurable Cache Size** - Customizable LRU cache size for memory optimization
 - ✔️ **Configurable Precision** - Support for 32-bit floating point precision for memory efficiency
 - ✔️ **Real-time Plotting** - Live charts of evolution progress
-
+- ✔️ **CSV Logging** - Comprehensive evolution metrics logging
 
 
 ### 🚧 In Development
@@ -373,6 +399,7 @@ cargo run --release --features vectorized,float32 -- \
 ### 📋 Planned Features
 
 #### 🎯 High Priority
+- ❌ **Parallelization Improvement** - Overcome rayon limits on higher number of CPUs
 - ❌ **Array Tree** - Represents tree as array to exploit locality in memory
 - ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
 - ❌ **Early Stopping** - Automatic termination based on convergence criteria
