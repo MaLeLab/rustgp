@@ -23,6 +23,10 @@ vectorized = []
 compiled = []
 float32 = []
 
+[profile.profiling]
+inherits = "release"
+debug = true
+
 [[bin]]
 name = "rustgp"
 path = "src/main.rs"
