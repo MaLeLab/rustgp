@@ -143,6 +143,9 @@ The `--fitness` parameter allows you to select different fitness evaluation meth
 - `default`, `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
 - `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
 - `rsquared`, `r2` - **R-squared** - Coefficient of determination (maximizes explained variance)
+- `mse_length` - **Mean Squared Error and Lenght** - Multi-objective combining MSE and individual length
+- `mae_length` - **Mean Absolute Error and Lenght** - Multi-objective combining MAE and individual length
+- `r2_length_depth` - **R-squared, Length, and Depth** - Multi-objective combining R-squared, individual length, and tree depth
 
 **Fitness Function Characteristics:**
 ``` bash
@@ -362,6 +365,7 @@ cargo run --release --features vectorized,float32 -- \
 - lru (0.12.5) - LRU cache implementation for performance optimization **lru**
 - ratatui (0.28) - Terminal User Interface framework **ratatui**
 - crossterm (0.27) - ross-platform terminal manipulation **crossterm**
+- tikv-jemallocator (0.6.0) - High-performance memory allocator **jemallocator**
 
 
 

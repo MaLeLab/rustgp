@@ -55,7 +55,7 @@ struct Args {
     validation: Option<Vec<usize>>,
     #[arg(short = 'f', long, value_delimiter = ',', help = "Function set personalizzato (es: sum,mul,sin,cos)")]
     fset: Option<Vec<String>>,
-    #[arg(long, help = "Tipo di fitness function (default, mae, rsquared,mse_length,mae_length,rsquared_length_depth, ...)")]
+    #[arg(long, help = "Tipo di fitness function (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
     fitness: Option<String>,
     #[arg(long, help = "Mostra progress bar su stdout invece di stderr")]
     pstdout: bool,
@@ -307,9 +307,10 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunc
     match fitness_type.map(|s| s.as_str()) {
         Some("mae") => Arc::new(MAEFitness),
         Some("rsquared") => Arc::new(RSquaredFitness),
+        Some("r2") => Arc::new(RSquaredFitness),
         Some("mse_lenght") => Arc::new(MSELengthFitness),
         Some("mae_length") => Arc::new(MAELengthFitness),
-        Some("rsquared_length_depth") => Arc::new(RSquaredLengthDepthFitness),
+        Some("r2_length_depth") => Arc::new(RSquaredLengthDepthFitness),
         _ => Arc::new(MSEFitness),
     }
 }
