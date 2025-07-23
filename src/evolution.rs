@@ -43,6 +43,7 @@ pub fn evolve(
     notifier.notify(EvolutionEvent::PopulationInitStart {
         total_size: population_size
     });
+    let is_multi = fitness_function.n_objectives() < 2;
 
     #[cfg(any(feature = "vectorized", feature = "compiled"))]
     let (vect_data, target_vec) = {
@@ -119,7 +120,19 @@ pub fn evolve(
         population.extend(tobe);
     }
 
-    population_pareto_sort(&mut population);
+    if is_multi {
+        population_pareto_sort(&mut population);
+    } else {
+        population.sort_by(|a, b| {
+            let wf = vec![Fprec::INFINITY];
+            let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
+            let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
+            a_fitness
+                .partial_cmp(&b_fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+    }
+
     let initial_diversity = calculate_diversity(&population);
     let init_elapsed = start_time.elapsed();
     notifier.notify(EvolutionEvent::PopulationInitComplete {
@@ -154,9 +167,6 @@ pub fn evolve(
             EvaluationContext::Validation,
             fitness_function.as_ref(),
         );
-
-        let fitness_display = format_fitness_value(best_fitness);
-        let fitness_val_display = format_fitness_value(&best_validation);
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
