@@ -29,7 +29,7 @@ use logger::{CsvLogger, CsvMetrics};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
-#[command(about = "Genetic Programming per Symbolic Regression")]
+#[command(about = "Genetic Programming for Symbolic Regression")]
 struct Args {
     #[arg(short, long)]
     dataset: PathBuf,
@@ -45,29 +45,29 @@ struct Args {
     pop: usize,
     #[arg(short = 'g', long, default_value_t = 200)]
     generations: usize,
-    #[arg(short = 'c', long, help = "Numero di core da utilizzare (default: tutti disponibili)")]
+    #[arg(short = 'c', long, help = "Number of cores to use (default: all available)")]
     cores: Option<usize>,
     #[arg(long)]
     seed: Option<u64>,
-    #[arg(short = 'r' , long, value_delimiter = ':', help = "Range di valori per le righe di training (default: tutti)")]
+    #[arg(short = 'r' , long, value_delimiter = ':', help = "Range of values for training rows (default: all)")]
     range: Option<Vec<usize>>,
-    #[arg(short = 'w', long, value_delimiter = ':', help = "Valori di validazione (default: tutti)")]
+    #[arg(short = 'w', long, value_delimiter = ':', help = "Validation values (default: all)")]
     validation: Option<Vec<usize>>,
-    #[arg(short = 'f', long, value_delimiter = ',', help = "Function set personalizzato (es: sum,mul,sin,cos)")]
+    #[arg(short = 'f', long, value_delimiter = ',', help = "Custom function set (e.g.: sum,mul,sin,cos)")]
     fset: Option<Vec<String>>,
-    #[arg(long, help = "Tipo di fitness function (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
+    #[arg(long, help = "Fitness function type (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
     fitness: Option<String>,
-    #[arg(long, help = "Mostra progress bar su stdout invece di stderr")]
+    #[arg(long, help = "Show progress bar on stdout instead of stderr")]
     pstdout: bool,
-    #[arg(long, help = "Nasconde le progress bar completamente")]
+    #[arg(long, help = "Hide progress bars completely")]
     no_progress: bool,
-    #[arg(long, help = "Dimensione cache  (default: 10000)", default_value_t = 10000)]
+    #[arg(long, help = "Cache size (default: 10000)", default_value_t = 10000)]
     cache_size: usize,
-    #[arg(long, help = "Tipo di output: progress, tui", default_value = "progress")]
+    #[arg(long, help = "Output type: progress, tui", default_value = "progress")]
     output_type: String,
-    #[arg(long, help = "File CSV dove salvare le metriche")]
+    #[arg(long, help = "CSV file where to save metrics")]
     csv_output: Option<PathBuf>,
-    #[arg(long, value_delimiter = ',', help = "Metriche da salvare (best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual)")]
+    #[arg(long, value_delimiter = ',', help = "Metrics to save (best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual)")]
     csv_metrics: Option<Vec<String>>,
 
 }
@@ -82,22 +82,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     
     if args.variables.is_empty() {
-        return Err(Box::from(anyhow::anyhow!("Devi specificare almeno una colonna variabile con --variables")));
+        return Err(Box::from(anyhow::anyhow!("You must specify at least one variable column with --variables")));
     }
     initialize_cache(args.cache_size)?;
     if args.output_type != "tui" {
         #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
-        println!("🔢 Modalità vettorizzata attivata!");
+        println!("🔢 Vectorized mode activated!");
 
         #[cfg(all(feature = "compiled", not(feature = "vectorized")))]
-        println!("🚀 Modalità compilata attivata!");
+        println!("🚀 Compiled mode activated!");
 
         #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-        println!("🐌 Modalità scalare attivata!");
+        println!("🐌 Scalar mode activated!");
 
         #[cfg(feature = "float32")]
-        println!("📏 Precisione a 32bit");
-        println!("💾 Cache inizializzata - {}", args.cache_size);
+        println!("📏 32-bit precision");
+        println!("💾 Cache initialized - {}", args.cache_size);
     }
 
 
@@ -108,14 +108,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(fset_strings) => {
             let parsed_fset = parse_function_set(fset_strings)?;
             if args.output_type != "tui" {
-                println!("🔧 Function set personalizzato: {:?}", parsed_fset);
+                println!("🔧 Custom function set: {:?}", parsed_fset);
             }
 
             Some(parsed_fset)
         },
         None => {
             if args.output_type != "tui" {
-                println!("🔧 Function set: completo (default)");
+                println!("🔧 Function set: complete (default)");
             }
 
             None
@@ -133,23 +133,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(cores_to_use)
         .build_global()
-        .context("Errore nella configurazione del thread pool")?;
+        .context("Error in thread pool configuration")?;
     
 
     let separator = args.separator.unwrap_or_else(|| detect_separator(&args.dataset));
 
     if args.output_type != "tui" {
-        println!("🖥️  Core disponibili: {}", available_cores);
-        println!("⚡ Core utilizzati: {}", cores_to_use);
-        println!("📂 Lettura file: {}", args.dataset.display());
-        println!("🔧 Separatore: {}", match separator {
+        println!("🖥️  Available cores: {}", available_cores);
+        println!("⚡ Cores used: {}", cores_to_use);
+        println!("📂 Reading file: {}", args.dataset.display());
+        println!("🔧 Separator: {}", match separator {
             '\t' => "TAB".to_string(),
             ',' => "COMMA".to_string(),
             _ => format!("'{}'", separator)
         });
-        println!("📋 Header: {}", if args.header { "sì" } else { "no" });
-        println!("📊 Colonne variabili: {:?}", args.variables);
-        println!("🎯 Colonna target: {}", args.target);
+        println!("📋 Header: {}", if args.header { "yes" } else { "no" });
+        println!("📊 Variable columns: {:?}", args.variables);
+        println!("🎯 Target column: {}", args.target);
     }
     
     let (data, variable_names) = read_data_file(
@@ -165,19 +165,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let range = args.range.unwrap_or([0,data.len()-1].to_vec());
     let vrange = args.validation.unwrap_or([0,data.len()-1].to_vec());
     if range[0] > range[1] || range[1] >= data.len() || range.len() != 2 {
-        return Err(Box::from(anyhow::anyhow!("Range di valori non valido")));   
+        return Err(Box::from(anyhow::anyhow!("Invalid value range")));   
     }
     if vrange[0] > vrange[1] || vrange[1] >= data.len() || vrange.len() != 2 {
-        return Err(Box::from(anyhow::anyhow!("Range di validazione non valido")));
+        return Err(Box::from(anyhow::anyhow!("Invalid validation range")));
     }
     let training = data[range[0]..range[1]].to_vec();
     let validation = data[vrange[0]..vrange[1]].to_vec();
     
 
     let seed = args.seed.unwrap_or_else(|| {
-        let random_seed = 12345u64; // Usa un seed fisso se non specificato
+        let random_seed = 12345u64; // Use a fixed seed if not specified
         if args.output_type != "tui" {
-            println!("🎲 Seed fisso (non specificato): {}", random_seed);
+            println!("🎲 Fixed seed (not specified): {}", random_seed);
         }
         random_seed
     });
@@ -190,14 +190,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let target_index = args.variables.len();
     if args.output_type != "tui" {
-        println!("📊 Righe di training: {}", training.len());
-        println!("📚 Addestramento da {} a {}", range[0], range[1]);
-        println!("📊 Righe di validazione: {}", validation.len());
-        println!("👌 Validazione da {} a {}", vrange[0], vrange[1]);
-        println!("🎲 Seed utilizzato: {}", seed);
+        println!("📊 Training rows: {}", training.len());
+        println!("📚 Training from {} to {}", range[0], range[1]);
+        println!("📊 Validation rows: {}", validation.len());
+        println!("👌 Validation from {} to {}", vrange[0], vrange[1]);
+        println!("🎲 Seed used: {}", seed);
         println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
-        println!("👥 Dimensione popolazione: {}", population_size);
-        println!("🔄 Generazioni: {}", generations);
+        println!("👥 Population size: {}", population_size);
+        println!("🔄 Generations: {}", generations);
     }
     
     let mut notifier = EvolutionNotifier::new();
@@ -221,7 +221,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let metrics_to_save = if let Some(ref metrics) = args.csv_metrics {
             CsvLogger::validate_metrics(metrics)?
         } else {
-            // Default: salva tutte le metriche
+            // Default: save all metrics
             vec![
                 "best_fitness".to_string(),
                 "diversity".to_string(),
@@ -235,7 +235,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if args.output_type != "tui" {
             println!("📊 CSV output: {}", csv_path.display());
-            println!("📋 Metriche da salvare: {:?}", metrics_to_save);
+            println!("📋 Metrics to save: {:?}", metrics_to_save);
         }
 
         Some(Arc::new(std::sync::Mutex::new(CsvLogger::new(csv_path.clone(), metrics_to_save)?)))
@@ -261,7 +261,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(tui_observer) = tui_observer_opt {
         if result.is_ok() {
-            // Solo se l'evoluzione è terminata correttamente, attendiamo l'input dell'utente
+            // Only if evolution completed correctly, wait for user input
             tui_observer.wait_for_user_input()?;
         }
     }
@@ -288,7 +288,7 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
             "log" | "logarithm" => NodeType::Log,
             "sqrt" | "square_root" => NodeType::Sqrt,
             "abs" | "absolute" => NodeType::Abs,
-            _ => return Err(Box::from(anyhow::anyhow!("Funzione non riconosciuta: {}", func_name))),
+            _ => return Err(Box::from(anyhow::anyhow!("Unrecognized function: {}", func_name))),
         };
 
         if !function_set.contains(&node_type) {
@@ -297,7 +297,7 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
     }
 
     if function_set.is_empty() {
-        return Err(Box::from(anyhow::anyhow!("Il function set non può essere vuoto")));
+        return Err(Box::from(anyhow::anyhow!("Function set cannot be empty")));
     }
 
     Ok(function_set)
@@ -314,4 +314,3 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunc
         _ => Arc::new(MSEFitness),
     }
 }
-
