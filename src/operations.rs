@@ -1,6 +1,7 @@
 
 use rand::Rng;
 use crate::nodes::{count_nodes, swap_nodes, Node, NodeBox, NodeType};
+use crate::types::Fprec;
 
 const NODE_TYPES: &[NodeType] = &[
     NodeType::Sum, NodeType::Sub, NodeType::Mul, NodeType::Div,
@@ -104,9 +105,30 @@ fn random_node(rng: &mut impl Rng, available: Option<&[NodeType]>) -> (NodeType,
     (node_type.clone(), arity)
 }
 
+fn constant_distribution(rng: &mut impl Rng) -> Fprec {
+    let distribution_choice = rng.random_range(0..4);
+
+    match distribution_choice {
+        0 => {
+            rng.random_range(-2.0..=2.0)
+        },
+        1 => {
+            rng.random_range(-10.0..=10.0)
+        },
+        2 => {
+            rng.random_range(-100.0..=100.0)
+        },
+        3 => {
+            rng.random_range(-0.1..=0.1)
+        },
+        _ => unreachable!()
+    }
+}
+
+
 fn random_leaf(rng: &mut impl Rng, variables: &Variables) -> Node {
     if rng.random_bool(0.5) {
-        Node::Constant(rng.random_range(-10.0..=10.0))
+        Node::Constant(constant_distribution(rng))
     } else {
         let var_index = rng.random_range(0..variables.indices.len());
         let name = variables.names.as_ref()

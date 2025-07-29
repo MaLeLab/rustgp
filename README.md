@@ -27,6 +27,7 @@ The genetic programming application can be run from the command line with variou
 
 ### Basic Usage
 ```bash
+cargo build --release --features vectorized,float32
 # Esempio base con dataset CSV
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header
 # Esempio con file TSV (tab-separated)

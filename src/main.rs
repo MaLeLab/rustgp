@@ -311,6 +311,8 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunc
         Some("mse_lenght") => Arc::new(MSELengthFitness),
         Some("mae_length") => Arc::new(MAELengthFitness),
         Some("r2_length_depth") => Arc::new(RSquaredLengthDepthFitness),
-        _ => Arc::new(MSEFitness),
+        Some("ac") => Arc::new(AbsCorrFitness),
+        Some("ac_length") => Arc::new(AbsCorrLengthFitness),
+        _ => Arc::new(AbsCorrLengthFitness),
     }
 }
