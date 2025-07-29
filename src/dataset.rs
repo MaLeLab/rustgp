@@ -9,7 +9,7 @@ pub fn detect_separator(filename: &PathBuf) -> char {
         match ext.to_str() {
             Some("tsv") => '\t',
             Some("csv") => ',',
-            _ => ','  // default a CSV
+            _ => ','  // default to CSV
         }
     } else {
         ','
@@ -24,14 +24,14 @@ pub fn read_data_file(
     target_col: usize
 ) -> anyhow::Result<(Vec<Vec<Fprec>>, Option<Vec<String>>)> {
     let file = File::open(file_path)
-        .with_context(|| format!("Impossibile aprire il file: {}", file_path.display()))?;
+        .with_context(|| format!("Unable to open file: {}", file_path.display()))?;
 
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
 
     let mut variable_names: Option<Vec<String>> = None;
 
-    // Gestione header
+    // Header handling
     if has_header {
         if let Some(header_line) = lines.next() {
             let header_line = header_line?;
@@ -47,14 +47,14 @@ pub fn read_data_file(
                     .collect()
             );
 
-            println!("📊 Colonne rilevate:");
+            println!("📊 Detected columns:");
             for (i, header) in headers.iter().enumerate() {
                 let marker = if variable_cols.contains(&i) {
-                    "📈 (variabile)"
+                    "📈 (variable)"
                 } else if i == target_col {
                     "🎯 (target)"
                 } else {
-                    "   (ignorata)"
+                    "   (ignored)"
                 };
                 println!("  [{}] {} {}", i, header.trim(), marker);
             }
@@ -66,7 +66,7 @@ pub fn read_data_file(
 
     for line_result in lines {
         let line = line_result
-            .with_context(|| format!("Errore lettura linea {}", line_num))?;
+            .with_context(|| format!("Error reading line {}", line_num))?;
 
         if line.trim().is_empty() {
             line_num += 1;
@@ -75,30 +75,30 @@ pub fn read_data_file(
 
         let fields: Vec<&str> = line.split(separator).collect();
 
-        // Verifica che tutte le colonne richieste esistano
+        // Verify that all required columns exist
         let max_col = variable_cols.iter().max().copied().unwrap_or(0).max(target_col);
         if fields.len() <= max_col {
             return Err(anyhow::anyhow!(
-                "Linea {}: trovate {} colonne, ma serve almeno la colonna {}",
+                "Line {}: found {} columns, but need at least column {}",
                 line_num, fields.len(), max_col
             ));
         }
 
-        // Estrae i valori delle variabili
+        // Extract variable values
         let mut row_data: Vec<Fprec> = Vec::new();
         for &col in variable_cols {
             let value= fields[col].trim().parse::<Fprec>()
                 .with_context(|| format!(
-                    "Linea {}, colonna {}: '{}' non è un numero valido",
+                    "Line {}, column {}: '{}' is not a valid number",
                     line_num, col, fields[col].trim()
                 ))?;
             row_data.push(value);
         }
 
-        // Aggiunge il valore target
+        // Add target value
         let target_value = fields[target_col].trim().parse::<Fprec>()
             .with_context(|| format!(
-                "Linea {}, colonna target {}: '{}' non è un numero valido",
+                "Line {}, target column {}: '{}' is not a valid number",
                 line_num, target_col, fields[target_col].trim()
             ))?;
         row_data.push(target_value);
@@ -108,10 +108,10 @@ pub fn read_data_file(
     }
 
     if data.is_empty() {
-        return Err(anyhow::anyhow!("Il file non contiene dati validi"));
+        return Err(anyhow::anyhow!("File contains no valid data"));
     }
 
-    println!("📁 Caricati {} record con {} variabili", data.len(), variable_cols.len());
+    println!("📁 Loaded {} records with {} variables", data.len(), variable_cols.len());
 
     Ok((data, variable_names))
 }

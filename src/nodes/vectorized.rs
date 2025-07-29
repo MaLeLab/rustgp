@@ -17,12 +17,12 @@ impl VectorizedEval for Node {
         let node_hash = self.calculate_hash();
         let cache_key = create_vector_cache_key(context, node_hash);
 
-        // Controlla se il risultato è già in cache
+        // Check if result is already in cache
         if let Some(cached_result) = get_vector_cache(&cache_key) {
             return cached_result;
         }
 
-        // Calcola il risultato usando la valutazione con cache sui figli
+        // Calculate result using cached evaluation on children
         let result = match self {
             Node::Constant(val) => Array1::from_elem(data.nrows(), *val),
 
@@ -30,7 +30,7 @@ impl VectorizedEval for Node {
                 if *index < data.ncols() {
                     data.column(*index).to_owned()
                 } else {
-                    panic!("Indice variabile fuori limite");
+                    panic!("Variable index out of bounds");
                 }
             },
 
@@ -131,7 +131,7 @@ impl VectorizedEval for Node {
         if self.is_leaf() {
             return result;
         }
-        // Salva il risultato in cache
+        // Save result in cache
         put_vector_cache(cache_key, result.clone());
         result
     }
@@ -155,7 +155,7 @@ pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {
     
     for (i, row) in data.iter().enumerate() {
         if row.len() != cols {
-            return Err(format!("Riga {} ha {} colonne, aspettate {}", i, row.len(), cols));
+            return Err(format!("Row {} has {} columns, expected {}", i, row.len(), cols));
         }
     }
 
@@ -165,5 +165,5 @@ pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {
     }
 
     Array2::from_shape_vec((rows, cols), array_data)
-        .map_err(|e| format!("Errore nella conversione a Array2: {}", e))
+        .map_err(|e| format!("Error converting to Array2: {}", e))
 }

@@ -16,16 +16,16 @@ impl ScalarEval for Node {
         let node_hash = self.calculate_hash();
         let cache_key = create_scalar_cache_key(context, node_hash);
 
-        // Controlla se il risultato è già in cache
+        // Check if result is already in cache
         if let Some(cached_result) = get_scalar_cache(&cache_key) {
             return cached_result;
         }
 
-        // Calcola il risultato usando la valutazione con cache sui figli
+        // Calculate result using cached evaluation on children
         let result = match self {
             Node::Constant(val) => *val,
             Node::Variable(index, _name) => {
-                data.get(*index).expect("Indice variabile fuori limite").clone()
+                data.get(*index).expect("Variable index out of bounds").clone()
             },
             Node::Sum(left, right) => left.eval_cached(data, context) + right.eval_cached(data, context),
             Node::Sub(left, right) => left.eval_cached(data, context) - right.eval_cached(data, context),
@@ -62,11 +62,11 @@ impl ScalarEval for Node {
             Node::Min(left, right) => Fprec::min(left.eval_cached(data, context), right.eval_cached(data, context)),
             Node::Max(left, right) => Fprec::max(left.eval_cached(data, context), right.eval_cached(data, context)),
         };
-        // Per le foglie, non ha senso usare la cache
+        // For leaves, it doesn't make sense to use cache
         if self.is_leaf() {
             return result;       
         }
-        // Salva il risultato in cache
+        // Save result in cache
         put_scalar_cache(cache_key, result);
         result
     }

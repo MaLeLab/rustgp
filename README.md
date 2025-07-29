@@ -47,7 +47,7 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv_outp
 
 ### Advanced Examples
 ```bash
-# Evolution with custom parameters, optimized cache and MSE fitness (default)
+# Evolution with custom parameters, optimized cache and ACLength fitness (default)
 cargo run -- 
 --dataset experiments/housing.csv 
 --variables 0,1,2,3,4 
@@ -115,33 +115,35 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 
 ### Parameter Reference
 
-| Parameter       | Short | Description                                          | Default |
-|-----------------| --- |------------------------------------------------------| --- |
-| `--dataset`     | `-d` | Path to the dataset file (CSV/TSV)                   | Required |
-| `--variables`   | `-v` | Column indices for input variables (comma-separated) | Required |
-| `--target`      | `-t` | Column index for target variable                     | Required |
-| `--header`      | `-H` | Dataset has header row                               | false |
-| `--separator`   | `-s` | Field separator character                            | Auto-detected |
-| `--pop`         | `-p` | Population size                                      | 500 |
-| `--generations` | `-g` | Number of generations                                | 200 |
-| `--cores`       | `-c` | Number of CPU cores to use                           | All available |
-| `--seed`        |  | Random seed for reproducibility                      | Random |
-| `--range`       | `-r` | Training data range (start:end)                      | All data |
-| `--validation`  | `-w` | Validation data range (start:end)                    | All data |
-| `--fset`        | `-f` | Custom function set (comma-separated)                | All functions |
-| `--fitness`     |  | Fitness function type                                | default (MSE) |
-| `--cache-size`  |  | LRU cache size for expression evaluation             | 100000 |
-| `--output_type` |  | Output mode: progress, tui                           | progress |
-| `--pstdout`     |  | Show progress bar on stdout                          | false |
-| `--no-progress` |  | Disable progress bar                                 | false |
-| `--csv_output`  |       | CSV file path for logging evolution metrics         | None |
-| `--csv_metrics` |       | Comma-separated list of metrics to log              | All metrics |
+| Parameter       | Short | Description                                          | Default            |
+|-----------------| --- |------------------------------------------------------|--------------------|
+| `--dataset`     | `-d` | Path to the dataset file (CSV/TSV)                   | Required           |
+| `--variables`   | `-v` | Column indices for input variables (comma-separated) | Required           |
+| `--target`      | `-t` | Column index for target variable                     | Required           |
+| `--header`      | `-H` | Dataset has header row                               | false              |
+| `--separator`   | `-s` | Field separator character                            | Auto-detected      |
+| `--pop`         | `-p` | Population size                                      | 500                |
+| `--generations` | `-g` | Number of generations                                | 200                |
+| `--cores`       | `-c` | Number of CPU cores to use                           | All available      |
+| `--seed`        |  | Random seed for reproducibility                      | Random             |
+| `--range`       | `-r` | Training data range (start:end)                      | All data           |
+| `--validation`  | `-w` | Validation data range (start:end)                    | All data           |
+| `--fset`        | `-f` | Custom function set (comma-separated)                | All functions      |
+| `--fitness`     |  | Fitness function type                                | default (ACLength) |
+| `--cache-size`  |  | LRU cache size for expression evaluation             | 100000             |
+| `--output_type` |  | Output mode: progress, tui                           | progress           |
+| `--pstdout`     |  | Show progress bar on stdout                          | false              |
+| `--no-progress` |  | Disable progress bar                                 | false              |
+| `--csv_output`  |       | CSV file path for logging evolution metrics         | None               |
+| `--csv_metrics` |       | Comma-separated list of metrics to log              | All metrics        |
 
 
 ### Fitness Function Options
 The `--fitness` parameter allows you to select different fitness evaluation methods:
 **Available Fitness Functions:**
-- `default`, `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
+- `default`, `ac_length` - **Absolute Correlation Fitness with Lenght** - Multi-objective combining AC and individual length
+- `ac` - **Absolute Correlation Fitness** - Measures the correlation between predictions and expected target
+- `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
 - `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
 - `rsquared`, `r2` - **R-squared** - Coefficient of determination (maximizes explained variance)
 - `mse_length` - **Mean Squared Error and Lenght** - Multi-objective combining MSE and individual length
@@ -151,7 +153,6 @@ The `--fitness` parameter allows you to select different fitness evaluation meth
 **Fitness Function Characteristics:**
 ``` bash
 # MSE (Mean Squared Error) - Sensibile agli outlier
---fitness default
 --fitness mse
 
 # MAE (Mean Absolute Error) - Robusto agli outlier
@@ -183,6 +184,7 @@ cargo run --
 --fset sum,mul,div,exp,log
 
 # Confronto di fitness functions per lo stesso dataset
+cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness ac
 cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mse
 cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mae
 cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness rsquared
