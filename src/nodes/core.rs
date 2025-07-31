@@ -5,7 +5,7 @@ use crate::types::Fprec;
 #[derive(Clone)]
 pub enum Node {
     Constant(Fprec),
-    Variable(usize, Option<String>), // es. "x", "y"
+    Variable(usize, Option<String>), // e.g. "x", "y"
     Sum(NodeBox, NodeBox),
     Sub(NodeBox, NodeBox),
     Mul(NodeBox, NodeBox),
@@ -29,14 +29,14 @@ pub enum NodeType {
 }
 
 impl Node {
-    /// Calcola l'hash del nodo basato sulla sua rappresentazione testuale
+    /// Calculate node hash based on its textual representation
     pub fn calculate_hash(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         self.describe().hash(&mut hasher);
         hasher.finish()
     }
 
-    /// Descrizione testuale del nodo
+    /// Textual description of the node
     pub fn describe(&self) -> String {
         match self {
             Node::Constant(val) => format!("{}", val),
@@ -57,17 +57,17 @@ impl Node {
         }
     }
 
-    /// Verifica se il nodo è una foglia (costante o variabile)
+    /// Check if the node is a leaf (constant or variable)
     pub fn is_leaf(&self) -> bool {
         matches!(self, Node::Constant(_) | Node::Variable(_, _))
     }
 
-    /// Calcola la profondità dell'albero
+    /// Calculate tree depth
     pub fn depth(&self) -> usize {
         calc_depth(self, 0)
     }
 
-    /// Clona un sottoalbero specificato dal numero del nodo
+    /// Clone a subtree specified by node number
     pub fn clone_subtree(&self, node_number: usize) -> Option<NodeBox> {
         if node_number == 0 {
             return Some(Box::new(self.clone()));
@@ -100,7 +100,7 @@ impl Node {
         }
     }
 
-    /// Inserisce un sottoalbero nella posizione specificata
+    /// Insert a subtree at the specified position
     pub fn insert_subtree(&mut self, node_number: usize, child: NodeBox) {
         if node_number == 0 {
             *self = *child;
@@ -143,7 +143,7 @@ impl Node {
     }
 }
 
-/// Conta il numero totale di nodi nell'albero
+/// Count total number of nodes in the tree
 pub fn count_nodes(node: &Node) -> usize {
     match node {
         Node::Constant(_) | Node::Variable(_, _) => 1,
@@ -161,7 +161,7 @@ pub fn count_nodes(node: &Node) -> usize {
     }
 }
 
-/// Restituisce un riferimento al nodo all'indice specificato
+/// Return a reference to the node at the specified index
 fn node_at(node: &Node, index: usize) -> Option<&Node> {
     if index <= 0 {
         return Some(node);
@@ -193,7 +193,7 @@ fn node_at(node: &Node, index: usize) -> Option<&Node> {
     }
 }
 
-/// Scambia due nodi tra alberi diversi
+/// Swap two nodes between different trees
 pub fn swap_nodes(first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
     let first_swap = node_at(&first, n_first).unwrap().clone();
     let second_swap = node_at(second, n_second).unwrap().clone();
@@ -201,7 +201,7 @@ pub fn swap_nodes(first: &mut Node, n_first: usize, second: &mut Node, n_second:
     second.insert_subtree(n_second, Box::new(first_swap));
 }
 
-/// Calcola ricorsivamente la profondità dell'albero
+/// Recursively calculate tree depth
 fn calc_depth(node: &Node, d: usize) -> usize {
     match node {
         Node::Constant(_) | Node::Variable(_, _) => { return d; },

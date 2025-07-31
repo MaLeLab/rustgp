@@ -1,4 +1,4 @@
-use crate::nodes::Node;
+use crate::nodes::{count_nodes, Node};
 use crate::types::Fprec;
 use std::num;
 
@@ -9,6 +9,7 @@ pub trait FitnessFunction: Send + Sync {
 
 pub struct MSEFitness;
 pub struct MSELengthFitness;
+pub struct MSENodesFitness;
 pub struct MAEFitness;
 pub struct MAELengthFitness;
 pub struct RSquaredFitness;
@@ -39,6 +40,18 @@ impl FitnessFunction for MSELengthFitness {
         let mse_fitness = MSEFitness;
         let mut fitness = mse_fitness.evaluate(predictions, targets, individual);
         fitness.push(individual.describe().len() as Fprec);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for MSENodesFitness {
+    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+        let mse_fitness = MSEFitness;
+        let mut fitness = mse_fitness.evaluate(predictions, targets, individual);
+        fitness.push(count_nodes(individual) as Fprec);
         fitness
     }
     fn n_objectives(&self) -> usize {

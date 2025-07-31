@@ -35,15 +35,15 @@ impl ProgressBarObserver {
 impl EvolutionObserver for ProgressBarObserver {
     fn notify(&self, event: EvolutionEvent) {
         if self.no_progress {
-            // Gestione modalità no-progress
+            // Handle no-progress mode
             match event {
                 EvolutionEvent::PopulationInitComplete { diversity, elapsed } => {
-                    println!("✅ Popolazione iniziale creata e valutata!");
-                    println!("🌈 Diversità iniziale: {:.1}%", diversity);
-                    println!("⏱️  Tempo inizializzazione: {:.2}s", elapsed.as_secs_f64());
+                    println!("✅ Initial population created and evaluated!");
+                    println!("🌈 Initial diversity: {:.1}%", diversity);
+                    println!("⏱️  Initialization time: {:.2}s", elapsed.as_secs_f64());
                 }
                 EvolutionEvent::GenerationStart { generation: _, total_generations: _ } => {
-                    println!("\n🚀 === INIZIO EVOLUZIONE ===");
+                    println!("\n🚀 === EVOLUTION START ===");
                 }
                 EvolutionEvent::GenerationComplete {
                     generation,
@@ -68,30 +68,30 @@ impl EvolutionObserver for ProgressBarObserver {
                     best_individual,
                     total_elapsed,
                 } => {
-                    println!("\n🎯 === RISULTATI FINALI ===");
+                    println!("\n🎯 === FINAL RESULTS ===");
                     println!(
-                        "⏱️  Tempo totale: {}h {}m {:.2}s",
+                        "⏱️  Total time: {}h {}m {:.2}s",
                         total_elapsed.as_secs() / 3600,
                         (total_elapsed.as_secs() % 3600) / 60,
                         total_elapsed.as_secs_f64() % 60.0
                     );
-                    println!("🏆 Migliore fitness: {}", format_fitness_value(&final_fitness));
-                    println!("🏆 Migliore validation: {}", format_fitness_value(&final_validation));
-                    println!("🌈 Diversità finale: {:.1}%", final_diversity);
-                    println!("🧮 Migliore individuo: {}", best_individual);
+                    println!("🏆 Best fitness: {}", format_fitness_value(&final_fitness));
+                    println!("🏆 Best validation: {}", format_fitness_value(&final_validation));
+                    println!("🌈 Final diversity: {:.1}%", final_diversity);
+                    println!("🧮 Best individual: {}", best_individual);
                 }
                 _ => {}
             }
             return;
         }
 
-        // Gestione modalità con progress bar
+        // Handle progress bar mode
         match event {
             EvolutionEvent::PopulationInitStart { total_size } => {
                 let pb = ProgressBar::new(total_size as u64);
                 pb.set_draw_target(self.create_draw_target());
                 if let Ok(style) = ProgressStyle::with_template(
-                    "🔬 Creazione popolazione: [{bar:30.cyan/blue}] {pos}/{len} individui ({eta})",
+                    "🔬 Creating population: [{bar:30.cyan/blue}] {pos}/{len} individuals ({eta})",
                 ) {
                     pb.set_style(style.progress_chars("█▉▊▋▌▍▎▏ "));
                 }
@@ -106,19 +106,19 @@ impl EvolutionObserver for ProgressBarObserver {
                 if let Some(pb) = self.init_pb.lock().unwrap().as_ref() {
                     pb.finish_and_clear();
                 }
-                println!("✅ Popolazione iniziale creata e valutata!");
-                println!("🌈 Diversità iniziale: {:.1}%", diversity);
-                println!("⏱️  Tempo inizializzazione: {:.2}s", elapsed.as_secs_f64());
+                println!("✅ Initial population created and evaluated!");
+                println!("🌈 Initial diversity: {:.1}%", diversity);
+                println!("⏱️ Initialization time: {:.2}s", elapsed.as_secs_f64());
             }
             EvolutionEvent::GenerationStart { generation: _, total_generations } => {
                 let pb = ProgressBar::new(total_generations as u64);
                 pb.set_draw_target(self.create_draw_target());
                 if let Ok(style) = ProgressStyle::with_template(
-                    "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Tempo: {elapsed_precise}",
+                    "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Time: {elapsed_precise}",
                 ) {
                     pb.set_style(style.progress_chars("██▇▆▅▄▃▂  "));
                 }
-                println!("\n🚀 === INIZIO EVOLUZIONE ===");
+                println!("\n🚀 === EVOLUTION START ===");
                 *self.evolution_pb.lock().unwrap() = Some(pb);
             }
             EvolutionEvent::GenerationComplete {
@@ -151,20 +151,19 @@ impl EvolutionObserver for ProgressBarObserver {
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.finish_with_message("Evolution completed!");
                 }
-                println!("\n🎯 === RISULTATI FINALI ===");
+                println!("\n🎯 === FINAL RESULTS ===");
                 println!(
-                    "⏱️  Tempo totale: {}h {}m {:.2}s",
+                    "⏱️  Total time: {}h {}m {:.2}s",
                     total_elapsed.as_secs() / 3600,
                     (total_elapsed.as_secs() % 3600) / 60,
                     total_elapsed.as_secs_f64() % 60.0
                 );
-                println!("🏆 Migliore fitness: {}", format_fitness_value(&final_fitness));
-                println!("🏆 Migliore validation: {}", format_fitness_value(&final_validation));
-                println!("🌈 Diversità finale: {:.1}%", final_diversity);
-                println!("🧮 Migliore individuo: {}", best_individual);
+                println!("🏆 Best fitness: {}", format_fitness_value(&final_fitness));
+                println!("🏆 Best validation: {}", format_fitness_value(&final_validation));
+                println!("🌈 Final diversity: {:.1}%", final_diversity);
+                println!("🧮 Best individual: {}", best_individual);
             }
             _ => {}
         }
     }
 }
-

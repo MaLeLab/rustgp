@@ -85,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(Box::from(anyhow::anyhow!("You must specify at least one variable column with --variables")));
     }
     initialize_cache(args.cache_size)?;
-    if args.output_type != "tui" {
+    if args.output_type != "tui" && args.output_type != "empty" {
         #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
         println!("🔢 Vectorized mode activated!");
 
@@ -107,14 +107,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fset = match &args.fset {
         Some(fset_strings) => {
             let parsed_fset = parse_function_set(fset_strings)?;
-            if args.output_type != "tui" {
+            if args.output_type != "tui" && args.output_type != "empty" {
                 println!("🔧 Custom function set: {:?}", parsed_fset);
             }
 
             Some(parsed_fset)
         },
         None => {
-            if args.output_type != "tui" {
+            if args.output_type != "tui" && args.output_type != "empty" {
                 println!("🔧 Function set: complete (default)");
             }
 
@@ -138,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let separator = args.separator.unwrap_or_else(|| detect_separator(&args.dataset));
 
-    if args.output_type != "tui" {
+    if args.output_type != "tui" && args.output_type != "empty" {
         println!("🖥️  Available cores: {}", available_cores);
         println!("⚡ Cores used: {}", cores_to_use);
         println!("📂 Reading file: {}", args.dataset.display());
@@ -176,7 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let seed = args.seed.unwrap_or_else(|| {
         let random_seed = 12345u64; // Use a fixed seed if not specified
-        if args.output_type != "tui" {
+        if args.output_type != "tui" || args.output_type != "empty" {
             println!("🎲 Fixed seed (not specified): {}", random_seed);
         }
         random_seed
@@ -189,7 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         names: variable_names,
     };
     let target_index = args.variables.len();
-    if args.output_type != "tui" {
+    if args.output_type != "tui" || args.output_type != "empty" {
         println!("📊 Training rows: {}", training.len());
         println!("📚 Training from {} to {}", range[0], range[1]);
         println!("📊 Validation rows: {}", validation.len());
@@ -212,6 +212,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "progress" => {
             notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
         },
+        "empty" => {
+            notifier.add_observer(Arc::new(EmptyObserver::new(args.no_progress, args.pstdout)));
+        },
         _ => {
             notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
         }
@@ -233,7 +236,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ]
         };
 
-        if args.output_type != "tui" {
+        if args.output_type != "tui" && args.output_type != "empty" {
             println!("📊 CSV output: {}", csv_path.display());
             println!("📋 Metrics to save: {:?}", metrics_to_save);
         }
@@ -255,7 +258,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         target_index,
         &mut rng,
         notifier,
-        csv_logger
+        csv_logger,
+        cores_to_use
     );
 
 
@@ -309,10 +313,11 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunc
         Some("rsquared") => Arc::new(RSquaredFitness),
         Some("r2") => Arc::new(RSquaredFitness),
         Some("mse_lenght") => Arc::new(MSELengthFitness),
+        Some("mse_depth") => Arc::new(MSENodesFitness),
         Some("mae_length") => Arc::new(MAELengthFitness),
         Some("r2_length_depth") => Arc::new(RSquaredLengthDepthFitness),
         Some("ac") => Arc::new(AbsCorrFitness),
         Some("ac_length") => Arc::new(AbsCorrLengthFitness),
-        _ => Arc::new(AbsCorrLengthFitness),
+        _ => Arc::new(MSENodesFitness),
     }
 }

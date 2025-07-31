@@ -152,7 +152,7 @@ pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {
 
     let rows = data.len();
     let cols = data[0].len();
-    
+
     for (i, row) in data.iter().enumerate() {
         if row.len() != cols {
             return Err(format!("Row {} has {} columns, expected {}", i, row.len(), cols));

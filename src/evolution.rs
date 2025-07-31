@@ -37,7 +37,8 @@ pub fn evolve(
     target_index: usize,
     mut rng: &mut StdRng,
     notifier: EvolutionNotifier,
-    csv_logger: Option<Arc<Mutex<CsvLogger>>>
+    csv_logger: Option<Arc<Mutex<CsvLogger>>>,
+    n_cores: usize,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     notifier.notify(EvolutionEvent::PopulationInitStart {
@@ -121,7 +122,7 @@ pub fn evolve(
     }
 
     if is_multi {
-        population_pareto_sort(&mut population);
+        population_pareto_sort(&mut population, n_cores);
     } else {
         population.sort_by(|a, b| {
             let wf = vec![Fprec::INFINITY];
@@ -268,7 +269,18 @@ pub fn evolve(
 
         let mut combined_population = population.clone();
         combined_population.extend(new_population);
-        population_pareto_sort(&mut combined_population);
+        if is_multi {
+            population_pareto_sort(&mut population, n_cores);
+        } else {
+            population.sort_by(|a, b| {
+                let wf = vec![Fprec::INFINITY];
+                let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
+                let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
+                a_fitness
+                    .partial_cmp(&b_fitness)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        }
         population = combined_population[..population_size].to_vec();
 
         
@@ -306,9 +318,13 @@ pub fn evolve(
     Ok(())
 }
 
-fn population_pareto_sort(population: &mut Vec<Individual>) {
+fn population_pareto_sort(population: &mut Vec<Individual>, n_cores: usize) {
     // Prima calcola i fronti di Pareto
-    let fronts = calculate_pareto_fronts(population);
+    let fronts = if population.len() > 5000 && n_cores > 4 {
+        calculate_pareto_fronts_parallel(population)
+    } else {
+        calculate_pareto_fronts(population)
+    };
 
     let mut individual_to_front = std::collections::HashMap::new();
     for (front_idx, front_indices) in fronts.iter().enumerate() {
@@ -384,6 +400,62 @@ pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> 
             fronts.push(remaining_indices.clone());
             break;
         }
+    }
+
+    fronts
+}
+
+pub fn calculate_pareto_fronts_parallel(population: &Vec<Individual>) -> Vec<Vec<usize>> {
+    let n = population.len();
+    let mut fronts = Vec::new();
+
+    let domination_matrix = Arc::new(
+        (0..n).into_par_iter()
+            .map(|i| {
+                (0..n).into_par_iter()
+                    .map(|j| {
+                        if i == j {
+                            false
+                        } else if let (Some(fitness_i), Some(fitness_j)) = 
+                            (&population[i].fitness, &population[j].fitness) {
+                            dominates(fitness_j, fitness_i)
+                        } else {
+                            false
+                        }
+                    })
+                    .collect::<Vec<bool>>()
+            })
+            .collect::<Vec<Vec<bool>>>()
+    );
+
+    let mut remaining: Vec<usize> = (0..n).collect();
+    
+    while !remaining.is_empty() {
+        let domination_counts: Vec<(usize, usize)> = remaining
+            .par_iter()
+            .map(|&idx| {
+                let count = remaining.iter()
+                    .filter(|&&other_idx| other_idx != idx && domination_matrix[idx][other_idx])
+                    .count();
+                (idx, count)
+            })
+            .collect();
+
+        // Trova tutti gli individui con domination count = 0 (fronte corrente)
+        let current_front: Vec<usize> = domination_counts
+            .into_iter()
+            .filter_map(|(idx, count)| if count == 0 { Some(idx) } else { None })
+            .collect();
+
+        if current_front.is_empty() {
+            // Fallback: aggiungi tutti i rimanenti
+            fronts.push(remaining);
+            break;
+        }
+
+        // Rimuovi il fronte corrente dai rimanenti
+        remaining.retain(|&idx| !current_front.contains(&idx));
+        fronts.push(current_front);
     }
 
     fronts
