@@ -1,4 +1,4 @@
-# Genetic Programming Library
+# rustgp - A Rust Genetic Programming Library
 
 A Rust library for genetic programming that implements symbolic regression and evolutionary algorithms. The library
 provides tools for generating, mutating, and evolving expression trees with support for various mathematical operations.
@@ -18,7 +18,9 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Configurable precision (32-bit or 64-bit floating point)
 - Modular UI framework - Observer-based progress tracking with multiple output modes
 - Terminal User Interface (TUI) - Interactive real-time evolution monitoring
-- - CSV logging for evolution metrics tracking
+- CSV logging for evolution metrics tracking
+- TOML configuration file support
+
 
 
 ## Command Line Usage
@@ -115,27 +117,28 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 
 ### Parameter Reference
 
-| Parameter       | Short | Description                                          | Default            |
-|-----------------| --- |------------------------------------------------------|--------------------|
-| `--dataset`     | `-d` | Path to the dataset file (CSV/TSV)                   | Required           |
-| `--variables`   | `-v` | Column indices for input variables (comma-separated) | Required           |
-| `--target`      | `-t` | Column index for target variable                     | Required           |
-| `--header`      | `-H` | Dataset has header row                               | false              |
-| `--separator`   | `-s` | Field separator character                            | Auto-detected      |
-| `--pop`         | `-p` | Population size                                      | 500                |
-| `--generations` | `-g` | Number of generations                                | 200                |
-| `--cores`       | `-c` | Number of CPU cores to use                           | All available      |
-| `--seed`        |  | Random seed for reproducibility                      | Random             |
-| `--range`       | `-r` | Training data range (start:end)                      | All data           |
-| `--validation`  | `-w` | Validation data range (start:end)                    | All data           |
-| `--fset`        | `-f` | Custom function set (comma-separated)                | All functions      |
-| `--fitness`     |  | Fitness function type                                | default (ACLength) |
-| `--cache-size`  |  | LRU cache size for expression evaluation             | 100000             |
-| `--output_type` |  | Output mode: progress, tui                           | progress           |
-| `--pstdout`     |  | Show progress bar on stdout                          | false              |
-| `--no-progress` |  | Disable progress bar                                 | false              |
-| `--csv_output`  |       | CSV file path for logging evolution metrics         | None               |
-| `--csv_metrics` |       | Comma-separated list of metrics to log              | All metrics        |
+| Parameter | Short | Description | Default |
+| --- | --- | --- | --- |
+| `--config` | `-C` | Path to TOML configuration file | None |
+| `--dataset` | `-d` | Path to the dataset file (CSV/TSV) | Required |
+| `--variables` | `-v` | Column indices for input variables (comma-separated) | Required |
+| `--target` | `-t` | Column index for target variable | Required |
+| `--header` | `-H` | Dataset has header row | false |
+| `--separator` | `-s` | Field separator character | Auto-detected |
+| `--pop` | `-p` | Population size | 500 |
+| `--generations` | `-g` | Number of generations | 200 |
+| `--cores` | `-c` | Number of CPU cores to use | All available |
+| `--seed` |  | Random seed for reproducibility | Random |
+| `--range` | `-r` | Training data range (start:end) | All data |
+| `--validation` | `-w` | Validation data range (start:end) | All data |
+| `--fset` | `-f` | Custom function set (comma-separated) | All functions |
+| `--fitness` |  | Fitness function type | ac_length |
+| `--cache-size` |  | LRU cache size for expression evaluation | 100000 |
+| `--output_type` |  | Output mode: progress, tui, empty | progress |
+| `--pstdout` |  | Show progress bar on stdout | false |
+| `--no-progress` |  | Disable progress bar | false |
+| `--csv_output` |  | CSV file path for logging evolution metrics | None |
+| `--csv_metrics` |  | Comma-separated list of metrics to log | All metrics |
 
 
 ### Fitness Function Options
@@ -355,6 +358,40 @@ cargo run --release --features vectorized,float32 -- \
 --header \
 --fset sum,sub,mul,div,pow
 ```
+
+## Configuration Files
+
+The application now supports TOML configuration files for easier parameter management:
+
+### Example Configuration File (config.toml)
+```toml 
+dataset = "data.csv" 
+variables = [0, 1, 2] # Variable columns target = 3 # Target column header = true # File has header separator = "," # Field separator
+# Evolution parameters
+pop = 1000 # Population size generations = 500 # Number of generations cores = 4 # CPU cores to use seed = 42 # Seed for reproducibility
+# Data ranges
+range = [0, 800] # Training range validation = [800, 1000] # Validation range
+# Custom functions
+fset = ["sum", "mul", "sin", "cos", "exp", "log"]
+# Fitness and output
+fitness = "ac_length" # Fitness function type output_type = "progress" # Output mode no_progress = false # Hide progress bar pstdout = false # Progress to stdout cache_size = 100000 # Cache size
+# CSV logging
+csv_output = "results.csv" 
+csv_metrics = ["fitness", "diversity", "time"]
+``` 
+
+### Using Configuration Files
+```bash
+# Use a configuration file
+cargo run -- --config config.toml
+
+# Override specific parameters from config file
+cargo run -- --config config.toml --pop 2000 --generations 1000
+
+# Mix of config file and CLI arguments
+cargo run -- --config experiments/housing.toml --output_type tui
+```
+
 
 ## Dependencies
 - rand (0.9.1) - Random number generation for mutations and selections **rand**
