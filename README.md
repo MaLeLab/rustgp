@@ -435,6 +435,8 @@ cargo run -- --config experiments/housing.toml --output_type tui
 - ✔️ **Configurable Precision** - Support for 32-bit floating point precision for memory efficiency
 - ✔️ **Real-time Plotting** - Live charts of evolution progress
 - ✔️ **CSV Logging** - Comprehensive evolution metrics logging
+- ✔️ **TUI (Terminal UI)** - Advanced terminal user interface
+- ✔️ **Configuration File** - TOML configuration file support
 
 
 ### 🚧 In Development
@@ -458,6 +460,8 @@ cargo run -- --config experiments/housing.toml --output_type tui
 - ❌ **Adaptive Parameters** - Evolutionary parameters that adapt dynamically
 - ❌ **Constraint Handling** - Support for solution constraints
 - ❌ **Multi-objective Sparsity** - Sparsity instead of Lexicographic sorting
+- ❌ **Batching with Fixed Batch Size** - For working with a large dataset that does not fit in memory
+- ❌ **SIMD** Explicit SIMD instructions
 
 #### 📊 Analysis and Visualization
 - ❌ **Population Analytics** - In-depth population analysis
@@ -468,7 +472,6 @@ cargo run -- --config experiments/housing.toml --output_type tui
 
 #### 🎨 Alternative Interfaces
 - ❌ **Web Interface** - Web interface for non-technical users
-- ❌ **TUI (Terminal UI)** - Advanced terminal user interface
 
 ### 📝 Contributions Welcome
 The following areas are particularly suitable for external contributions:
@@ -479,8 +482,8 @@ The following areas are particularly suitable for external contributions:
 - 🤝 **TUI Enhancements** (new charts, interactive features, themes)
 
 ### 🐛 Known Issues and Limitations
-- ⚠️ **Memory Leaks** - Investigate potential memory leaks in very long runs
-- ⚠️ **Cross-platform Testing** - More extensive testing on Windows and macOS
+- ⚠️ **Memory Usage** - Investigate potential memory issues with saving information in very long runs
+- ⚠️ **Cross-platform Testing** - More extensive testing on Windows
 
 ---
 
