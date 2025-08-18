@@ -1,0 +1,67 @@
+use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+
+pub struct Defaults;
+
+impl Defaults {
+    pub const POP: usize = 500;
+    pub const GENERATIONS: usize = 200;
+    pub const CACHE_SIZE: usize = 10000;
+    pub const OUTPUT_TYPE: &'static str = "progress";
+    pub const HEADER: bool = false;
+    pub const NO_PROGRESS: bool = false;
+    pub const PSTDOUT: bool = false;
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct Config {
+    pub dataset: Option<PathBuf>,
+    pub variables: Option<Vec<usize>>,
+    pub target: Option<usize>,
+    pub header: Option<bool>,
+    pub separator: Option<char>,
+    pub pop: Option<usize>,
+    pub generations: Option<usize>,
+    pub cores: Option<usize>,
+    pub seed: Option<u64>,
+    pub range: Option<Vec<usize>>,
+    pub validation: Option<Vec<usize>>,
+    pub fset: Option<Vec<String>>,
+    pub fitness: Option<String>,
+    pub pstdout: Option<bool>,
+    pub no_progress: Option<bool>,
+    pub cache_size: Option<usize>,
+    pub output_type: Option<String>,
+    pub csv_output: Option<PathBuf>,
+    pub csv_metrics: Option<Vec<String>>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            dataset: None,
+            variables: None,
+            target: None,
+            header: None,
+            separator: None,
+            pop: Some(Defaults::POP),
+            generations: Some(Defaults::GENERATIONS),
+            cores: None,
+            seed: None,
+            range: None,
+            validation: None,
+            fset: None,
+            fitness: None,
+            pstdout: Some(Defaults::PSTDOUT),
+            no_progress: Some(Defaults::NO_PROGRESS),
+            cache_size: Some(Defaults::CACHE_SIZE),
+            output_type: Some(Defaults::OUTPUT_TYPE.to_string()),
+            csv_output: None,
+            csv_metrics: None,
+        }
+    }
+}
+
+
+
+

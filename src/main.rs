@@ -10,6 +10,7 @@ mod types;
 mod ui;
 mod utils;
 mod logger;
+mod config;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -26,25 +27,28 @@ use nodes::initialize_cache;
 use types::Fprec;
 use ui::*;
 use logger::{CsvLogger, CsvMetrics};
+use crate::config::{Config, Defaults};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
 #[command(about = "Genetic Programming for Symbolic Regression")]
 struct Args {
+    #[arg(short = 'C', long, help = "Path to TOML configuration file")]
+    config: Option<PathBuf>,
     #[arg(short, long)]
-    dataset: PathBuf,
+    dataset: Option<PathBuf>,
     #[arg(short = 'v', long, value_delimiter = ',')]
     variables: Vec<usize>,
     #[arg(short, long)]
-    target: usize,
+    target: Option<usize>,
     #[arg(short = 'H', long)]
     header: bool,
     #[arg(short, long)]
     separator: Option<char>,
-    #[arg(short = 'p', long, default_value_t = 500)]
-    pop: usize,
-    #[arg(short = 'g', long, default_value_t = 200)]
-    generations: usize,
+    #[arg(short = 'p', long)]
+    pop: Option<usize>,
+    #[arg(short = 'g', long)]
+    generations: Option<usize>,
     #[arg(short = 'c', long, help = "Number of cores to use (default: all available)")]
     cores: Option<usize>,
     #[arg(long)]
@@ -61,16 +65,53 @@ struct Args {
     pstdout: bool,
     #[arg(long, help = "Hide progress bars completely")]
     no_progress: bool,
-    #[arg(long, help = "Cache size (default: 10000)", default_value_t = 10000)]
-    cache_size: usize,
-    #[arg(long, help = "Output type: progress, tui", default_value = "progress")]
-    output_type: String,
+    #[arg(long, help = "Cache size (default: 10000)")]
+    cache_size: Option<usize>,
+    #[arg(long, help = "Output type: progress, tui")]
+    output_type: Option<String>,
     #[arg(long, help = "CSV file where to save metrics")]
     csv_output: Option<PathBuf>,
     #[arg(long, value_delimiter = ',', help = "Metrics to save (best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual)")]
     csv_metrics: Option<Vec<String>>,
+}
+
+
+
+fn load_config_from_file(path: &PathBuf) -> Result<Config> {
+    let content = std::fs::read_to_string(path)
+        .with_context(|| format!("Failed to read config file: {}", path.display()))?;
+
+    let config: Config = toml::from_str(&content)
+        .with_context(|| format!("Failed to parse TOML config file: {}", path.display()))?;
+
+    Ok(config)
+}
+
+fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
+    Ok(Config {
+        dataset: args.dataset.or(config.dataset),
+        variables: if !args.variables.is_empty() { Some(args.variables) } else { config.variables },
+        target: args.target.or(config.target),
+        header: Some(args.header || config.header.unwrap_or(false)),
+        separator: args.separator.or(config.separator),
+        pop: args.pop.or(config.pop),
+        generations: args.generations.or(config.generations),
+        cores: args.cores.or(config.cores),
+        seed: args.seed.or(config.seed),
+        range: args.range.or(config.range),
+        validation: args.validation.or(config.validation),
+        fset: args.fset.or(config.fset),
+        fitness: args.fitness.or(config.fitness),
+        pstdout: Some(args.pstdout || config.pstdout.unwrap_or(false)),
+        no_progress: Some(args.no_progress || config.no_progress.unwrap_or(false)),
+        cache_size: args.cache_size.or(config.cache_size),
+        output_type: args.output_type.or(config.output_type),
+        csv_output: args.csv_output.or(config.csv_output),
+        csv_metrics: args.csv_metrics.or(config.csv_metrics),
+    })
 
 }
+
 
 #[derive(Clone)]
 struct Individual {
@@ -80,12 +121,40 @@ struct Individual {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
-    
-    if args.variables.is_empty() {
-        return Err(Box::from(anyhow::anyhow!("You must specify at least one variable column with --variables")));
+
+    let config = if let Some(config_path) = &args.config {
+        load_config_from_file(config_path)?
+    } else {
+        Config::default()
+    };
+
+    let final_config = merge_config_with_args(config, args)?;
+
+    let dataset = final_config.dataset
+        .ok_or_else(|| anyhow::anyhow!("Dataset path is required (specify with --dataset or in config file)"))?;
+
+    let variables = final_config.variables
+        .ok_or_else(|| anyhow::anyhow!("Variables must be specified (use --variables or specify in config file)"))?;
+
+    if variables.is_empty() {
+        return Err(Box::from(anyhow::anyhow!("You must specify at least one variable column")));
     }
-    initialize_cache(args.cache_size)?;
-    if args.output_type != "tui" && args.output_type != "empty" {
+
+    let target = final_config.target
+        .ok_or_else(|| anyhow::anyhow!("Target column is required (specify with --target or in config file)"))?;
+
+    let header = final_config.header.unwrap_or(Defaults::HEADER);
+    let pop = final_config.pop.unwrap_or(Defaults::POP);
+    let generations = final_config.generations.unwrap_or(Defaults::GENERATIONS);
+    let cache_size = final_config.cache_size.unwrap_or(Defaults::CACHE_SIZE);
+    let output_type = final_config.output_type.unwrap_or_else(|| Defaults::OUTPUT_TYPE.to_string());
+    let no_progress = final_config.no_progress.unwrap_or(Defaults::NO_PROGRESS);
+    let pstdout = final_config.pstdout.unwrap_or(Defaults::PSTDOUT);
+
+
+    initialize_cache(cache_size)?;
+
+    if output_type != "tui" && output_type != "empty" {
         #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
         println!("🔢 Vectorized mode activated!");
 
@@ -97,35 +166,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         #[cfg(feature = "float32")]
         println!("📏 32-bit precision");
-        println!("💾 Cache initialized - {}", args.cache_size);
+        println!("💾 Cache initialized - {}", cache_size);
     }
 
-
-    let no_progress = args.no_progress;
-    let pstdout = args.pstdout;
-
-    let fset = match &args.fset {
+    let fset = match &final_config.fset {
         Some(fset_strings) => {
             let parsed_fset = parse_function_set(fset_strings)?;
-            if args.output_type != "tui" && args.output_type != "empty" {
+            if output_type != "tui" && output_type != "empty" {
                 println!("🔧 Custom function set: {:?}", parsed_fset);
             }
-
             Some(parsed_fset)
         },
         None => {
-            if args.output_type != "tui" && args.output_type != "empty" {
+            if output_type != "tui" && output_type != "empty" {
                 println!("🔧 Function set: complete (default)");
             }
-
             None
         }
     };
 
-    let fitness_function = create_fitness_function(args.fitness.as_ref());
+    let fitness_function = create_fitness_function(final_config.fitness.as_ref());
 
     let available_cores = num_cpus::get();
-    let cores_to_use = match args.cores {
+    let cores_to_use = match final_config.cores {
         Some(requested) => requested.min(available_cores),
         None => available_cores,
     };
@@ -134,62 +197,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .num_threads(cores_to_use)
         .build_global()
         .context("Error in thread pool configuration")?;
-    
 
-    let separator = args.separator.unwrap_or_else(|| detect_separator(&args.dataset));
 
-    if args.output_type != "tui" && args.output_type != "empty" {
+    let separator = final_config.separator.unwrap_or_else(|| detect_separator(&dataset));
+
+    if output_type != "tui" && output_type != "empty" {
         println!("🖥️  Available cores: {}", available_cores);
         println!("⚡ Cores used: {}", cores_to_use);
-        println!("📂 Reading file: {}", args.dataset.display());
+        println!("📂 Reading file: {}", dataset.display());
         println!("🔧 Separator: {}", match separator {
             '\t' => "TAB".to_string(),
             ',' => "COMMA".to_string(),
             _ => format!("'{}'", separator)
         });
-        println!("📋 Header: {}", if args.header { "yes" } else { "no" });
-        println!("📊 Variable columns: {:?}", args.variables);
-        println!("🎯 Target column: {}", args.target);
+        println!("📋 Header: {}", if header { "yes" } else { "no" });
+        println!("📊 Variable columns: {:?}", variables);
+        println!("🎯 Target column: {}", target);
     }
-    
+
     let (data, variable_names) = read_data_file(
-        &args.dataset,
+        &dataset,
         separator,
-        args.header,
-        &args.variables,
-        args.target
+        header,
+        &variables,
+        target
     )?;
-    
-    let population_size = args.pop;
-    let generations = args.generations;
-    let range = args.range.unwrap_or([0,data.len()-1].to_vec());
-    let vrange = args.validation.unwrap_or([0,data.len()-1].to_vec());
+
+    let population_size = pop;
+    let range = final_config.range.unwrap_or_else(|| vec![0, data.len()-1]);
+    let vrange = final_config.validation.unwrap_or_else(|| vec![0, data.len()-1]);
+
     if range[0] > range[1] || range[1] >= data.len() || range.len() != 2 {
-        return Err(Box::from(anyhow::anyhow!("Invalid value range")));   
+        return Err(Box::from(anyhow::anyhow!("Invalid value range")));
     }
     if vrange[0] > vrange[1] || vrange[1] >= data.len() || vrange.len() != 2 {
         return Err(Box::from(anyhow::anyhow!("Invalid validation range")));
     }
     let training = data[range[0]..range[1]].to_vec();
     let validation = data[vrange[0]..vrange[1]].to_vec();
-    
 
-    let seed = args.seed.unwrap_or_else(|| {
-        let random_seed = 12345u64; // Use a fixed seed if not specified
-        if args.output_type != "tui" || args.output_type != "empty" {
+
+    let seed = final_config.seed.unwrap_or_else(|| {
+        let random_seed = 12345u64;
+        if output_type != "tui" && output_type != "empty" {
             println!("🎲 Fixed seed (not specified): {}", random_seed);
         }
         random_seed
     });
 
     let mut rng = StdRng::seed_from_u64(seed);
-    
-    let variables = Variables {
-        indices: (0..args.variables.len()).collect(),
+
+    let variables_obj = Variables {
+        indices: (0..variables.len()).collect(),
         names: variable_names,
     };
-    let target_index = args.variables.len();
-    if args.output_type != "tui" || args.output_type != "empty" {
+    let target_index = variables.len();
+
+    if output_type != "tui" && output_type != "empty" {
         println!("📊 Training rows: {}", training.len());
         println!("📚 Training from {} to {}", range[0], range[1]);
         println!("📊 Validation rows: {}", validation.len());
@@ -199,32 +263,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("👥 Population size: {}", population_size);
         println!("🔄 Generations: {}", generations);
     }
-    
+
     let mut notifier = EvolutionNotifier::new();
     let mut tui_observer_opt = None;
-    match args.output_type.as_str() {
+    match output_type.as_str() {
         "tui" => {
             let tui_observer = Arc::new(TuiObserver::new()?);
             notifier.add_observer(tui_observer.clone());
             tui_observer_opt = Some(tui_observer);
-
         },
         "progress" => {
-            notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
+            notifier.add_observer(Arc::new(ProgressBarObserver::new(no_progress, pstdout)));
         },
         "empty" => {
-            notifier.add_observer(Arc::new(EmptyObserver::new(args.no_progress, args.pstdout)));
+            notifier.add_observer(Arc::new(EmptyObserver::new(no_progress, pstdout)));
         },
         _ => {
-            notifier.add_observer(Arc::new(ProgressBarObserver::new(args.no_progress, args.pstdout)));
+            notifier.add_observer(Arc::new(ProgressBarObserver::new(no_progress, pstdout)));
         }
     }
 
-    let csv_logger = if let Some(csv_path) = &args.csv_output {
-        let metrics_to_save = if let Some(ref metrics) = args.csv_metrics {
+    let csv_logger = if let Some(csv_path) = &final_config.csv_output {
+        let metrics_to_save = if let Some(ref metrics) = final_config.csv_metrics {
             CsvLogger::validate_metrics(metrics)?
         } else {
-            // Default: save all metrics
             vec![
                 "best_fitness".to_string(),
                 "diversity".to_string(),
@@ -236,7 +298,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ]
         };
 
-        if args.output_type != "tui" && args.output_type != "empty" {
+        if output_type != "tui" && output_type != "empty" {
             println!("📊 CSV output: {}", csv_path.display());
             println!("📋 Metrics to save: {:?}", metrics_to_save);
         }
@@ -246,7 +308,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
-
     let result = evolve(
         generations,
         population_size,
@@ -254,14 +315,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fitness_function,
         &training,
         &validation,
-        &variables,
+        &variables_obj,
         target_index,
         &mut rng,
         notifier,
         csv_logger,
         cores_to_use
     );
-
 
     if let Some(tui_observer) = tui_observer_opt {
         if result.is_ok() {
