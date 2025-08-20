@@ -233,8 +233,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if vrange[0] > vrange[1] || vrange[1] >= data.len() || vrange.len() != 2 {
         return Err(Box::from(anyhow::anyhow!("Invalid validation range")));
     }
-    let training = data[range[0]..range[1]].to_vec();
-    let validation = data[vrange[0]..vrange[1]].to_vec();
+    let training = data[range[0]..=range[1]].to_vec();
+    let validation = data[vrange[0]..=vrange[1]].to_vec();
 
 
     let seed = final_config.seed.unwrap_or_else(|| {
