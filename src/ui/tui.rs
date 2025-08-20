@@ -233,6 +233,7 @@ impl EvolutionObserver for TuiObserver {
                 final_validation,
                 final_diversity,
                 total_elapsed,
+                best_individual_simp: String,
             } => {
                 // Update with final best individual
                 *self.best_individual.lock().unwrap() = best_individual.clone();

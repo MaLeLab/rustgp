@@ -35,6 +35,7 @@ pub struct Config {
     pub output_type: Option<String>,
     pub csv_output: Option<PathBuf>,
     pub csv_metrics: Option<Vec<String>>,
+    pub simplify: Option<bool>,
 }
 
 impl Default for Config {
@@ -60,6 +61,7 @@ impl Default for Config {
             output_type: Some(Defaults::OUTPUT_TYPE.to_string()),
             csv_output: None,
             csv_metrics: None,
+            simplify: None,
         }
     }
 }

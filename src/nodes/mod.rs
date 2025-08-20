@@ -6,6 +6,7 @@ pub mod vectorized;
 mod cache;
 #[cfg(feature = "compiled")]
 pub mod compiled;
+mod simplify;
 
 // Re-export delle strutture principali
 pub use core::{Node, NodeBox, NodeType};
@@ -21,4 +22,6 @@ pub use vectorized::VectorizedEval;
 #[cfg(feature = "compiled")]
 pub use compiled::CompiledEval;
 pub use cache::{get_cache_hit_ratio, EvaluationContext, clear_cache, initialize_cache};
+pub use simplify::{Simplifier, Simplify}
+;
 

@@ -2,6 +2,7 @@ use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use crate::types::Fprec;
 use crate::ui::observer::{EvolutionEvent, EvolutionObserver};
 use std::sync::{Arc, Mutex};
+use crate::nodes::{Node, Simplifier};
 use crate::utils::format_fitness_value;
 
 pub struct ProgressBarObserver {
@@ -67,6 +68,7 @@ impl EvolutionObserver for ProgressBarObserver {
                     final_diversity,
                     best_individual,
                     total_elapsed,
+                    best_individual_simp: String,
                 } => {
                     println!("\n🎯 === FINAL RESULTS ===");
                     println!(
@@ -147,6 +149,7 @@ impl EvolutionObserver for ProgressBarObserver {
                 final_diversity,
                 best_individual,
                 total_elapsed,
+                best_individual_simp,
             } => {
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.finish_with_message("Evolution completed!");
@@ -161,7 +164,8 @@ impl EvolutionObserver for ProgressBarObserver {
                 println!("🏆 Best fitness: {}", format_fitness_value(&final_fitness));
                 println!("🏆 Best validation: {}", final_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" "));
                 println!("🌈 Final diversity: {:.1}%", final_diversity);
-                println!("🧮 Best individual: {}", best_individual);
+                println!("🧮 Best individual   (original): {}", best_individual);
+                println!("🧮 Best individual (simplified): {}", best_individual_simp);
             }
             _ => {}
         }

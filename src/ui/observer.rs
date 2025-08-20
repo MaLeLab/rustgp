@@ -26,6 +26,7 @@ pub enum EvolutionEvent {
         final_diversity: Fprec,
         best_individual: String,
         total_elapsed: std::time::Duration,
+        best_individual_simp: String,
     },
 }
 

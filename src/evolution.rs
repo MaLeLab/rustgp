@@ -6,7 +6,7 @@ use crate::nodes::vectorized::vectorize_data;
 use crate::nodes::ScalarEval;
 #[cfg(feature = "vectorized")]
 use crate::nodes::VectorizedEval;
-use crate::nodes::{EvaluationContext, Node, NodeType, dominates, get_cache_hit_ratio,};
+use crate::nodes::{EvaluationContext, Node, NodeType, dominates, get_cache_hit_ratio, Simplifier};
 #[cfg(feature = "compiled")]
 use crate::nodes::compiled::{CompiledEval, vectorize_data};
 use crate::operations::{Variables, crossover, mutate, ramped_half_and_half};
@@ -40,6 +40,7 @@ pub fn evolve(
     notifier: EvolutionNotifier,
     csv_logger: Option<Arc<Mutex<CsvLogger>>>,
     n_cores: usize,
+    simplify: bool
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     notifier.notify(EvolutionEvent::PopulationInitStart {
@@ -185,15 +186,21 @@ pub fn evolve(
                 let selected_second = tournament(&mut rng, population_size);
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
-                let (first_offspring, second_offspring) =
+                let (mut first_offspring, mut second_offspring) =
                     crossover(&mut rng, &mut first, &mut second);
                 if is_new(&first_offspring, &mut seen_hashes) {
+                    if simplify {
+                        first_offspring = simplify_individual(&first_offspring);
+                    }
                     new_population.push(Individual {
                         tree: first_offspring,
                         fitness: None,
                     });
                 }
                 if is_new(&second_offspring, &mut seen_hashes) {
+                    if simplify {
+                        second_offspring = simplify_individual(&second_offspring);
+                    }
                     new_population.push(Individual {
                         tree: second_offspring,
                         fitness: None,
@@ -317,6 +324,8 @@ pub fn evolve(
     }
 
     let final_diversity = calculate_diversity(&population);
+    let best_simp = simplify_individual(best_individual);
+    let best_simp_str = best_simp.describe();
 
     notifier.notify(EvolutionEvent::EvolutionComplete {
         final_fitness: best_fitness.clone(),
@@ -324,6 +333,7 @@ pub fn evolve(
         final_diversity,
         best_individual: best_individual.describe(),
         total_elapsed: start_time.elapsed(),
+        best_individual_simp: best_simp_str,
     });
 
     Ok(())
@@ -545,4 +555,12 @@ fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
     } else {
         ProgressDrawTarget::stderr()
     }
+}
+
+pub fn simplify_individual(node: &Node) -> Node {
+    let simplifier = Simplifier::new()
+        .with_max_passes(100)
+        .with_aggressive(true);
+
+    simplifier.simplify(node)
 }

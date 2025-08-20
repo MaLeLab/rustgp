@@ -75,6 +75,8 @@ struct Args {
     csv_output: Option<PathBuf>,
     #[arg(long, value_delimiter = ',', help = "Metrics to save (best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual)")]
     csv_metrics: Option<Vec<String>>,
+    #[arg(long, help = "Enable simplification during evolution (default: false)")]
+    simplify: bool,
 }
 
 
@@ -111,6 +113,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         output_type: args.output_type.or(config.output_type),
         csv_output: args.csv_output.or(config.csv_output),
         csv_metrics: args.csv_metrics.or(config.csv_metrics),
+        simplify: Some(args.simplify || config.simplify.unwrap_or(false)),
     })
 
 }
@@ -262,6 +265,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         names: variable_names,
     };
     let target_index = variables.len();
+    let simplify = final_config.simplify.unwrap_or(false);
 
     if output_type != "tui" && output_type != "empty" {
         println!("📊 Training rows: {}", training.len());
@@ -272,6 +276,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
         println!("👥 Population size: {}", population_size);
         println!("🔄 Generations: {}", generations);
+        println!("🔧 Simplification: {}", simplify);
     }
 
     let mut notifier = EvolutionNotifier::new();
@@ -331,7 +336,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &mut rng,
         notifier,
         csv_logger,
-        cores_to_use
+        cores_to_use,
+        simplify
     );
 
     if let Some(tui_observer) = tui_observer_opt {
