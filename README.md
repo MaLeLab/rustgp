@@ -20,6 +20,9 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Terminal User Interface (TUI) - Interactive real-time evolution monitoring
 - CSV logging for evolution metrics tracking
 - TOML configuration file support
+- Multiple validation metrics - Support for tracking multiple objectives on validation data
+- Expression simplification - Automatic simplification of symbolic expressions
+
 
 
 
@@ -44,6 +47,10 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache_si
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output_type tui
 # CSV logging for evolution metrics
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv_output results.csv --csv_metrics fitness,diversity,time
+# Expression simplification enabled
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
+# Multiple validation metrics tracking
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --val_metrics mse,mae
 
 ```
 
@@ -139,6 +146,8 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--no-progress` |  | Disable progress bar | false |
 | `--csv_output` |  | CSV file path for logging evolution metrics | None |
 | `--csv_metrics` |  | Comma-separated list of metrics to log | All metrics |
+| `--simplify` |  | Enable expression simplification during evolution | false |
+| `--val_metrics` |  | Multiple validation metrics (comma-separated) | None |
 
 
 ### Fitness Function Options
