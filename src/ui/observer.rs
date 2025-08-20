@@ -14,7 +14,7 @@ pub enum EvolutionEvent {
     GenerationComplete {
         generation: usize,
         best_fitness: Vec<Fprec>,
-        best_validation: Vec<Fprec>,
+        best_validation: Vec<Vec<Fprec>>,
         best_individual: String,
         cache_hit_ratio: Fprec,
         diversity: Fprec,
@@ -22,7 +22,7 @@ pub enum EvolutionEvent {
     },
     EvolutionComplete {
         final_fitness: Vec<Fprec>,
-        final_validation: Vec<Fprec>,
+        final_validation: Vec<Vec<Fprec>>,
         final_diversity: Fprec,
         best_individual: String,
         total_elapsed: std::time::Duration,

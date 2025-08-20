@@ -10,7 +10,7 @@ pub struct CsvMetrics {
     pub best_fitness: Option<Vec<Fprec>>,
     pub diversity: Option<Fprec>,
     pub training_fitness: Option<Vec<Fprec>>,
-    pub validation_fitness: Option<Vec<Fprec>>,
+    pub validation_fitness: Option<Vec<Vec<Fprec>>>,
     pub generation_time: Option<Duration>,
     pub cache_hit_ratio: Option<Fprec>,
     pub best_individual: Option<String>,
@@ -101,7 +101,7 @@ impl CsvLogger {
                 },
                 "validation_fitness" => {
                     let value = metrics.validation_fitness.as_ref()
-                        .map(|f| format_fitness_value(f))
+                        .map(|f| f.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(";"))
                         .unwrap_or_else(|| "N/A".to_string());
                     row.push(value);
                 },

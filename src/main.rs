@@ -61,6 +61,8 @@ struct Args {
     fset: Option<Vec<String>>,
     #[arg(long, help = "Fitness function type (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
     fitness: Option<String>,
+    #[arg(long, value_delimiter = ',', help = "Validation metrics (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
+    val_metrics: Option<Vec<String>>,
     #[arg(long, help = "Show progress bar on stdout instead of stderr")]
     pstdout: bool,
     #[arg(long, help = "Hide progress bars completely")]
@@ -102,6 +104,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         validation: args.validation.or(config.validation),
         fset: args.fset.or(config.fset),
         fitness: args.fitness.or(config.fitness),
+        val_metrics: args.val_metrics.or(config.val_metrics),
         pstdout: Some(args.pstdout || config.pstdout.unwrap_or(false)),
         no_progress: Some(args.no_progress || config.no_progress.unwrap_or(false)),
         cache_size: args.cache_size.or(config.cache_size),
@@ -186,6 +189,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let fitness_function = create_fitness_function(final_config.fitness.as_ref());
+    let default_metrics_strings = vec!["mse".to_string()];
+    let val_metrics_strings = final_config.val_metrics.as_ref().unwrap_or(&default_metrics_strings);
+    let mut val_metrics: Vec<Arc<dyn FitnessFunction>> = Vec::with_capacity(val_metrics_strings.len());
+    for metric_name in val_metrics_strings {
+        let metric_function = create_fitness_function(Some(metric_name));
+        val_metrics.push(metric_function);
+    }
 
     let available_cores = num_cpus::get();
     let cores_to_use = match final_config.cores {
@@ -313,6 +323,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         population_size,
         fset,
         fitness_function,
+        val_metrics,
         &training,
         &validation,
         &variables_obj,
@@ -370,6 +381,7 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
 fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunction> {
     match fitness_type.map(|s| s.as_str()) {
         Some("mae") => Arc::new(MAEFitness),
+        Some("mse") => Arc::new(MSEFitness),
         Some("rsquared") => Arc::new(RSquaredFitness),
         Some("r2") => Arc::new(RSquaredFitness),
         Some("mse_lenght") => Arc::new(MSELengthFitness),

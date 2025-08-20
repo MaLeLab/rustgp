@@ -55,7 +55,7 @@ impl EvolutionObserver for ProgressBarObserver {
                     elapsed: _,
                 } => {
                     let fitness_display = format_fitness_value(&best_fitness);
-                    let fitness_val_display = format_fitness_value(&best_validation);
+                    let fitness_val_display = best_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
                     println!(
                         "gen: {} | {} | {} | Cache: {:.1}% | Div: {:.1}%",
                         generation, fitness_display, fitness_val_display, cache_hit_ratio, diversity
@@ -76,7 +76,7 @@ impl EvolutionObserver for ProgressBarObserver {
                         total_elapsed.as_secs_f64() % 60.0
                     );
                     println!("🏆 Best fitness: {}", format_fitness_value(&final_fitness));
-                    println!("🏆 Best validation: {}", format_fitness_value(&final_validation));
+                    println!("🏆 Best validation: {}", final_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" "));
                     println!("🌈 Final diversity: {:.1}%", final_diversity);
                     println!("🧮 Best individual: {}", best_individual);
                 }
@@ -131,7 +131,7 @@ impl EvolutionObserver for ProgressBarObserver {
                 elapsed: _,
             } => {
                 let fitness_display = format_fitness_value(&best_fitness);
-                let fitness_val_display = format_fitness_value(&best_validation);
+                let fitness_val_display = best_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
                 
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.set_message(format!(
@@ -159,7 +159,7 @@ impl EvolutionObserver for ProgressBarObserver {
                     total_elapsed.as_secs_f64() % 60.0
                 );
                 println!("🏆 Best fitness: {}", format_fitness_value(&final_fitness));
-                println!("🏆 Best validation: {}", format_fitness_value(&final_validation));
+                println!("🏆 Best validation: {}", final_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" "));
                 println!("🌈 Final diversity: {:.1}%", final_diversity);
                 println!("🧮 Best individual: {}", best_individual);
             }

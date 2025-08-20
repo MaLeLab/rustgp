@@ -31,6 +31,7 @@ pub fn evolve(
     population_size: usize,
     fset: Option<Vec<NodeType>>,
     fitness_function: Arc<dyn FitnessFunction>,
+    val_metrics: Vec<Arc<dyn FitnessFunction>>,
     training: &Vec<Vec<Fprec>>,
     validation: &Vec<Vec<Fprec>>,
     variables: &Variables,
@@ -152,22 +153,27 @@ pub fn evolve(
     for generation in 0..generations {
         let gen_start = Instant::now();
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
+        let mut val_results = Vec::new();
         #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-        let best_validation = evaluate_individual(
-            &population[0].tree,
-            &validation,
-            target_index,
-            EvaluationContext::Validation,
-            fitness_function.as_ref(),
-        );
+        for val_metric in val_metrics.iter() {
+            val_results.push(evaluate_individual(
+                &population[0].tree,
+                &validation,
+                target_index,
+                EvaluationContext::Validation,
+                val_metric.as_ref(),
+            ));
+        }
         #[cfg(any(feature = "vectorized", feature = "compiled"))]
-        let best_validation = evaluate_individual(
-            &population[0].tree,
-            vect_validation.clone(),
-            &target_validation_vec,
-            EvaluationContext::Validation,
-            fitness_function.as_ref(),
-        );
+        for val_metric in val_metrics.iter() {
+            val_results.push(evaluate_individual(
+                &population[0].tree,
+                vect_validation.clone(),
+                &target_validation_vec,
+                EvaluationContext::Validation,
+                val_metric.as_ref(),
+            ));
+        }
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -242,7 +248,7 @@ pub fn evolve(
                 best_fitness: Some(best_fitness.clone()),
                 diversity: Some(diversity),
                 training_fitness: Some(best_fitness.clone()),
-                validation_fitness: Some(best_validation.clone()),
+                validation_fitness: Some(val_results.clone()),
                 generation_time: Some(gen_elapsed),
                 cache_hit_ratio: Some(cache_ratio),
                 best_individual: Some(population[0].tree.describe()),
@@ -258,7 +264,7 @@ pub fn evolve(
         notifier.notify(EvolutionEvent::GenerationComplete {
             generation,
             best_fitness: best_fitness.clone(),
-            best_validation,
+            best_validation: val_results.clone(),
             best_individual: population[0].tree.describe().clone(),
             cache_hit_ratio: cache_ratio,
             diversity,
@@ -288,22 +294,27 @@ pub fn evolve(
 
     let best_individual = &population[0].tree;
     let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
+    let mut best_validation = Vec::new();
     #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
-    let best_validation = evaluate_individual(
-        &best_individual,
-        &validation,
-        target_index,
-        EvaluationContext::Validation,
-        fitness_function.as_ref(),
-    );
+    for val_metric in val_metrics.iter() {
+        best_validation.push(evaluate_individual(
+            &best_individual,
+            &validation,
+            target_index,
+            EvaluationContext::Validation,
+            val_metric.as_ref(),
+        ));
+    }
     #[cfg(any(feature = "vectorized", feature = "compiled"))]
-    let best_validation = evaluate_individual(
-        &best_individual,
-        vect_validation.clone(),
-        &target_validation_vec,
-        EvaluationContext::Validation,
-        fitness_function.as_ref(),
-    );
+    for val_metric in val_metrics.iter() {
+        best_validation.push(crate::evolution::evaluate_individual(
+            &best_individual,
+            vect_validation.clone(),
+            &target_validation_vec,
+            EvaluationContext::Validation,
+            val_metric.as_ref(),
+        ));
+    }
 
     let final_diversity = calculate_diversity(&population);
 

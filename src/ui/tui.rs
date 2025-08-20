@@ -28,7 +28,7 @@ use std::time::Duration;
 pub struct FitnessData {
     pub generation: usize,
     pub train_fitness: Vec<Fprec>,
-    pub validation_fitness: Vec<Fprec>,
+    pub validation_fitness: Vec<Vec<Fprec>>,
     pub diversity: Fprec,
     pub cache_ratio: Fprec,
     pub best_individual: String, // Added best individual per generation
@@ -224,7 +224,7 @@ impl EvolutionObserver for TuiObserver {
                     "Generation {} completed - Train: {} | Val: {}", 
                     generation,
                     format_fitness_value(&best_fitness),
-                    format_fitness_value(&best_validation)
+                    best_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ")
                 );
             }
             EvolutionEvent::EvolutionComplete {
@@ -356,7 +356,7 @@ fn draw_charts(
 ) {
     let history = fitness_history.lock().unwrap();
     let max_generations = *total_generations.lock().unwrap();
-    
+
     if history.is_empty() {
         let placeholder = Paragraph::new("⏳ Waiting for evolution data...")
             .block(Block::default()
@@ -373,20 +373,37 @@ fn draw_charts(
 
     // Prepare data for charts
     let mut train_data = Vec::new();
-    let mut validation_data = Vec::new();
+    let mut validation_data_sets: Vec<Vec<(f64, f64)>> = Vec::new();
     let mut diversity_data = Vec::new();
+
+    // Determina quante metriche di validazione ci sono dalla prima entry
+    let num_validation_metrics = history.front()
+        .map(|data| data.validation_fitness.len())
+        .unwrap_or(0);
+
+    // Inizializza i vettori per ogni metrica di validazione
+    for _ in 0..num_validation_metrics {
+        validation_data_sets.push(Vec::new());
+    }
 
     for data in history.iter() {
         let x = data.generation as f64;
         let train_y = data.train_fitness.first().copied().unwrap_or(Fprec::INFINITY);
-        let val_y = data.validation_fitness.first().copied().unwrap_or(Fprec::INFINITY);
-        
+
         if train_y != Fprec::INFINITY && train_y.is_finite() {
             train_data.push((x, train_y as f64));
         }
-        if val_y != Fprec::INFINITY && val_y.is_finite() {
-            validation_data.push((x, val_y as f64));
+
+        // Gestisce multiple metriche di validazione
+        for (i, val_fitness_vec) in data.validation_fitness.iter().enumerate() {
+            if i < validation_data_sets.len() {
+                let val_y = val_fitness_vec.first().copied().unwrap_or(Fprec::INFINITY);
+                if val_y != Fprec::INFINITY && val_y.is_finite() {
+                    validation_data_sets[i].push((x, val_y as f64));
+                }
+            }
         }
+
         diversity_data.push((x, data.diversity as f64));
     }
 
@@ -404,36 +421,49 @@ fn draw_charts(
     };
 
     // Fitness chart (larger and more prominent)
-    if !train_data.is_empty() || !validation_data.is_empty() {
+    if !train_data.is_empty() || validation_data_sets.iter().any(|v| !v.is_empty()) {
         let mut datasets = Vec::new();
-        
+
         if !train_data.is_empty() {
             datasets.push(
                 Dataset::default()
                     .name("🎯 Training")
-                    .marker(symbols::Marker::Dot) // Bigger marker
+                    .marker(symbols::Marker::Dot)
                     .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
                     .data(&train_data),
             );
         }
-        
-        if !validation_data.is_empty() {
-            datasets.push(
-                Dataset::default()
-                    .name("✅ Validation")
-                    .marker(symbols::Marker::Dot) // Bigger marker
-                    .style(Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD))
-                    .data(&validation_data),
-            );
+
+        // Aggiunge ogni metrica di validazione come dataset separato
+        let validation_colors = [Color::Magenta, Color::Yellow, Color::Green, Color::Red, Color::Blue];
+        for (i, val_data) in validation_data_sets.iter().enumerate() {
+            if !val_data.is_empty() {
+                let color = validation_colors.get(i).copied().unwrap_or(Color::White);
+                let name = if validation_data_sets.len() == 1 {
+                    "✅ Validation".to_string()
+                } else {
+                    format!("✅ Val-{}", i + 1)
+                };
+
+                datasets.push(
+                    Dataset::default()
+                        .name(name)
+                        .marker(symbols::Marker::Dot)
+                        .style(Style::default().fg(color).add_modifier(Modifier::BOLD))
+                        .data(val_data),
+                );
+            }
         }
 
-        let all_data: Vec<f64> = train_data.iter().chain(validation_data.iter())
-            .map(|(_, y)| *y)
-            .collect();
-        
-        let (min_y, max_y) = if !all_data.is_empty() {
-            let min = all_data.iter().fold(f64::INFINITY, |a, &b| a.min(b));
-            let max = all_data.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
+        // Calcola i bounds Y considerando tutti i dati
+        let mut all_y_values: Vec<f64> = train_data.iter().map(|(_, y)| *y).collect();
+        for val_data in &validation_data_sets {
+            all_y_values.extend(val_data.iter().map(|(_, y)| *y));
+        }
+
+        let (min_y, max_y) = if !all_y_values.is_empty() {
+            let min = all_y_values.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+            let max = all_y_values.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
             let padding = (max - min) * 0.1;
             (min - padding, max + padding)
         } else {
@@ -467,7 +497,7 @@ fn draw_charts(
     if !diversity_data.is_empty() {
         let diversity_dataset = Dataset::default()
             .name("🌈 Diversity")
-            .marker(symbols::Marker::Dot) // Bigger marker
+            .marker(symbols::Marker::Dot)
             .style(Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))
             .data(&diversity_data);
 
@@ -495,6 +525,7 @@ fn draw_charts(
     }
 }
 
+
 fn draw_bottom_stats(
     f: &mut ratatui::Frame,
     area: Rect,
@@ -510,12 +541,12 @@ fn draw_bottom_stats(
     // Statistics on the left
     let history = fitness_history.lock().unwrap();
     let is_completed = *evolution_completed.lock().unwrap();
-    
+
     let current_stats = if let Some(latest) = history.back() {
         vec![
             ListItem::new(format!("🔢 Generation: {}", latest.generation)),
             ListItem::new(format!("🎯 Training: {}", format_fitness_value(&latest.train_fitness))),
-            ListItem::new(format!("✅ Validation: {}", format_fitness_value(&latest.validation_fitness))),
+            ListItem::new(format!("✅ Validation: {}", &latest.validation_fitness.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" "))),
             ListItem::new(format!("🌈 Diversity: {:.1}%", latest.diversity)),
             ListItem::new(format!("💾 Cache Hit: {:.1}%", latest.cache_ratio)),
         ]
