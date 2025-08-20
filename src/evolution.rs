@@ -270,9 +270,9 @@ pub fn evolve(
         let mut combined_population = population.clone();
         combined_population.extend(new_population);
         if is_multi {
-            population_pareto_sort(&mut population, n_cores);
+            population_pareto_sort(&mut combined_population, n_cores);
         } else {
-            population.sort_by(|a, b| {
+            combined_population.sort_by(|a, b| {
                 let wf = vec![Fprec::INFINITY];
                 let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
                 let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
