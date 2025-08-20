@@ -23,6 +23,7 @@ impl FitnessFunction for MSEFitness {
         for (prediction, target) in predictions.iter().zip(targets.iter()) {
             total_error += (prediction - target).powi(2);
         }
+        total_error /= predictions.len() as Fprec;
 
         if Fprec::is_nan(total_error) {
             total_error = Fprec::INFINITY;
@@ -65,6 +66,7 @@ impl FitnessFunction for MAEFitness {
         for (prediction, target) in predictions.iter().zip(targets.iter()) {
             total_error += (prediction - target).abs();
         }
+        total_error /= predictions.len() as Fprec;
 
         if Fprec::is_nan(total_error) {
             total_error = Fprec::INFINITY;
