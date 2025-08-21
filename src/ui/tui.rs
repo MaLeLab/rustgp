@@ -197,6 +197,7 @@ impl EvolutionObserver for TuiObserver {
                 cache_hit_ratio,
                 diversity,
                 elapsed: _,
+                removed,
             } => {
                 // Update current generation
                 *self.current_generation.lock().unwrap() = generation;

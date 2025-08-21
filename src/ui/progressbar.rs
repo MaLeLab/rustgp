@@ -54,6 +54,7 @@ impl EvolutionObserver for ProgressBarObserver {
                     cache_hit_ratio,
                     diversity,
                     elapsed: _,
+                    removed,
                 } => {
                     let fitness_display = format_fitness_value(&best_fitness);
                     let fitness_val_display = best_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
@@ -131,14 +132,15 @@ impl EvolutionObserver for ProgressBarObserver {
                 cache_hit_ratio,
                 diversity,
                 elapsed: _,
+                removed
             } => {
                 let fitness_display = format_fitness_value(&best_fitness);
                 let fitness_val_display = best_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
                 
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.set_message(format!(
-                        "{} | {} | Cache: {:.1}% | Div: {:.1}%",
-                        fitness_display, fitness_val_display, cache_hit_ratio, diversity
+                        "{} | {} | Cache: {:.1}% | Div: {:.1}% | Removed: {}",
+                        fitness_display, fitness_val_display, cache_hit_ratio, diversity, removed
                     ));
                     pb.set_position(generation as u64);
                 }

@@ -77,6 +77,8 @@ struct Args {
     csv_metrics: Option<Vec<String>>,
     #[arg(long, help = "Enable simplification during evolution (default: false)")]
     simplify: bool,
+    #[arg(long, help = "Set maximum age for individuals (default: -1, disabled")]
+    age_limit: Option<i16>,
 }
 
 
@@ -114,6 +116,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         csv_output: args.csv_output.or(config.csv_output),
         csv_metrics: args.csv_metrics.or(config.csv_metrics),
         simplify: Some(args.simplify || config.simplify.unwrap_or(false)),
+        age_limit: args.age_limit.or(config.age_limit),
     })
 
 }
@@ -123,6 +126,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
 struct Individual {
     tree: Node,
     fitness: Option<Vec<Fprec>>,
+    ttl: i16,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -156,7 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let output_type = final_config.output_type.unwrap_or_else(|| Defaults::OUTPUT_TYPE.to_string());
     let no_progress = final_config.no_progress.unwrap_or(Defaults::NO_PROGRESS);
     let pstdout = final_config.pstdout.unwrap_or(Defaults::PSTDOUT);
-
+    let age_limit = final_config.age_limit.unwrap_or(Defaults::AGE);
 
     initialize_cache(cache_size)?;
 
@@ -277,6 +281,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("👥 Population size: {}", population_size);
         println!("🔄 Generations: {}", generations);
         println!("🔧 Simplification: {}", simplify);
+        println!("🪦 Age limit: {}", age_limit);
     }
 
     let mut notifier = EvolutionNotifier::new();
@@ -337,7 +342,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         notifier,
         csv_logger,
         cores_to_use,
-        simplify
+        simplify,
+        age_limit,
     );
 
     if let Some(tui_observer) = tui_observer_opt {

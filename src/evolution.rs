@@ -21,7 +21,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::types::Fprec;
 use crate::ui::{EvolutionEvent, EvolutionNotifier};
-use crate::utils::format_fitness_value;
 use crate::logger::{CsvLogger, CsvMetrics};
 use std::sync::{Arc, Mutex};
 
@@ -40,7 +39,8 @@ pub fn evolve(
     notifier: EvolutionNotifier,
     csv_logger: Option<Arc<Mutex<CsvLogger>>>,
     n_cores: usize,
-    simplify: bool
+    simplify: bool,
+    age_limit: i16
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     notifier.notify(EvolutionEvent::PopulationInitStart {
@@ -89,6 +89,7 @@ pub fn evolve(
                 tobe.push(Individual {
                     tree: candidate,
                     fitness: None,
+                    ttl: age_limit,
                 });
             }
         }
@@ -195,6 +196,7 @@ pub fn evolve(
                     new_population.push(Individual {
                         tree: first_offspring,
                         fitness: None,
+                        ttl: age_limit,
                     });
                 }
                 if is_new(&second_offspring, &mut seen_hashes) {
@@ -204,6 +206,7 @@ pub fn evolve(
                     new_population.push(Individual {
                         tree: second_offspring,
                         fitness: None,
+                        ttl: age_limit,
                     });
                 }
             } else if what < 0.97 {
@@ -214,6 +217,7 @@ pub fn evolve(
                     new_population.push(Individual {
                         tree: individual,
                         fitness: None,
+                        ttl: age_limit,
                     });
                 }
             } else {
@@ -221,6 +225,7 @@ pub fn evolve(
                 new_population.push(Individual {
                     tree: individual,
                     fitness: None,
+                    ttl: age_limit,
                 });
             }
         }
@@ -267,6 +272,24 @@ pub fn evolve(
                 }
             }
         }
+        
+        seen_hashes.clear();
+        
+        let mut combined_population = Vec::new();
+        combined_population.extend(new_population);
+        let mut removed: usize = 0;
+        if age_limit > 0 {
+            for ind in population.iter() {
+                if ind.ttl > 0 {
+                    combined_population.push(ind.clone());
+                } else {
+                    removed += 1;
+                }
+            }
+        } else {
+            combined_population.extend(population.clone());
+        }
+
 
         notifier.notify(EvolutionEvent::GenerationComplete {
             generation,
@@ -276,12 +299,9 @@ pub fn evolve(
             cache_hit_ratio: cache_ratio,
             diversity,
             elapsed: gen_start.elapsed(),
+            removed,
         });
         
-        seen_hashes.clear();
-
-        let mut combined_population = population.clone();
-        combined_population.extend(new_population);
         if is_multi {
             population_pareto_sort(&mut combined_population, n_cores);
         } else {
@@ -296,7 +316,13 @@ pub fn evolve(
         }
         population = combined_population[..population_size].to_vec();
 
-        
+        if age_limit > 0 {
+            for ind in population.iter_mut() {
+                ind.ttl -= 1;
+            }
+            // Keep the best individual TTL preserved
+            population[0].ttl = age_limit;
+        }
     }
 
     let best_individual = &population[0].tree;
@@ -559,7 +585,7 @@ fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
 
 pub fn simplify_individual(node: &Node) -> Node {
     let simplifier = Simplifier::new()
-        .with_max_passes(100)
+        .with_max_passes(200)
         .with_aggressive(true);
 
     simplifier.simplify(node)

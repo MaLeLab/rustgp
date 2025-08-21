@@ -19,6 +19,7 @@ pub enum EvolutionEvent {
         cache_hit_ratio: Fprec,
         diversity: Fprec,
         elapsed: std::time::Duration,
+        removed: usize,
     },
     EvolutionComplete {
         final_fitness: Vec<Fprec>,

@@ -11,6 +11,7 @@ impl Defaults {
     pub const HEADER: bool = false;
     pub const NO_PROGRESS: bool = false;
     pub const PSTDOUT: bool = false;
+    pub const AGE: i16 = -1;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -36,6 +37,7 @@ pub struct Config {
     pub csv_output: Option<PathBuf>,
     pub csv_metrics: Option<Vec<String>>,
     pub simplify: Option<bool>,
+    pub age_limit: Option<i16>
 }
 
 impl Default for Config {
@@ -62,6 +64,7 @@ impl Default for Config {
             csv_output: None,
             csv_metrics: None,
             simplify: None,
+            age_limit: Some(Defaults::AGE),
         }
     }
 }
