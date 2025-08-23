@@ -14,6 +14,8 @@ pub struct CsvMetrics {
     pub generation_time: Option<Duration>,
     pub cache_hit_ratio: Option<Fprec>,
     pub best_individual: Option<String>,
+    pub population_size: Option<usize>,
+    pub generation: Option<usize>,
 }
 
 pub struct CsvLogger {
@@ -61,6 +63,8 @@ impl CsvLogger {
                 "generation_time" => header.push("generation_time_ms".to_string()),
                 "cache_hit_ratio" => header.push("cache_hit_ratio".to_string()),
                 "best_individual" => header.push("best_individual".to_string()),
+                "population_size" => header.push("population_size".to_string()),
+                "generation" => header.push("generation".to_string()),
                 _ => {} // Ignora metriche non riconosciute
             }
         }
@@ -123,6 +127,18 @@ impl CsvLogger {
                         .unwrap_or_else(|| "N/A".to_string());
                     row.push(value);
                 },
+                "population_size" => {
+                    let value = metrics.population_size.as_ref()
+                        .map(|p| format!("{}", p)).
+                        unwrap_or_else(|| "N/A".to_string());
+                    row.push(value);
+                },
+                "generation" => {
+                    let value = metrics.generation.as_ref()
+                        .map(|g| format!("{}", g))
+                        .unwrap_or_else(|| "N/A".to_string());
+                    row.push(value);   
+                }
                 _ => {} // Ignora metriche non riconosciute
             }
         }
@@ -139,7 +155,9 @@ impl CsvLogger {
             "validation_fitness",
             "generation_time",
             "cache_hit_ratio",
-            "best_individual"
+            "best_individual",
+            "population_size",
+            "generation"
         ];
 
         let mut validated = Vec::new();

@@ -264,6 +264,8 @@ pub fn evolve(
                 generation_time: Some(gen_elapsed),
                 cache_hit_ratio: Some(cache_ratio),
                 best_individual: Some(population[0].tree.describe()),
+                population_size: Some(population_size),
+                generation: Some(generation),
             };
 
             if let Ok(mut logger) = logger.lock() {
