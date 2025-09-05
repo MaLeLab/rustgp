@@ -184,6 +184,47 @@ impl BinaryOperation for Pow {
 // Operazioni unarie
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
+pub struct Square;
+impl UnaryOperation for Square {
+    fn apply(&self, value: Fprec) -> Fprec { value.powi(2) }
+    fn symbol(&self) -> &str { "square" }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct Cube;
+impl UnaryOperation for Cube {
+    fn apply(&self, value: Fprec) -> Fprec { value.powi(3) }
+    fn symbol(&self) -> &str { "cube" }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct Tanh;
+impl UnaryOperation for Tanh {
+    fn apply(&self, value: Fprec) -> Fprec { value.tanh() }
+    fn symbol(&self) -> &str { "tanh" }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct Sigmoid;
+impl UnaryOperation for Sigmoid {
+    fn apply(&self, value: Fprec) -> Fprec { 1.0 / (1.0 + (-value).exp()) }
+    fn symbol(&self) -> &str { "sigmoid" }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct ReLU;
+impl UnaryOperation for ReLU {
+    fn apply(&self, value: Fprec) -> Fprec { value.max(0.0) }
+    fn symbol(&self) -> &str { "relu" }
+}
+
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
 pub struct Cos;
 impl UnaryOperation for Cos {
     fn apply(&self, value: Fprec) -> Fprec { value.cos() }
@@ -320,7 +361,7 @@ pub fn variable(index: usize, name: Option<String>) -> NodeBox {
 #[derive(Clone)]
 pub enum NodeType {
     Sum, Sub, Mul, Div, Pow, Min, Max,
-    Cos, Sin, Exp, Log, Sqrt, Abs,
+    Cos, Sin, Exp, Log, Sqrt, Abs, ReLU, Tanh, Sigmoid, Square, Cube
 }
 
 #[allow(dead_code)]

@@ -99,6 +99,26 @@ impl VectorizedEval for Node {
                 node.eval_vectorized_cached(data, context).mapv(|x| x.abs())
             },
 
+            Node::ReLU(node) => {
+                node.eval_vectorized_cached(data, context).mapv(|x| if x < 0.0 { 0.0 } else { x })
+            },
+
+            Node::Tanh(node) => {
+                node.eval_vectorized_cached(data, context).mapv(|x| x.tanh())
+            },
+
+            Node::Sigmoid(node) => {
+                node.eval_vectorized_cached(data, context).mapv(|x| 1.0 / (1.0 + (-x).exp()))
+            },
+
+            Node::Square(node) => {
+                node.eval_vectorized_cached(data, context).mapv(|x| x * x)
+            },
+
+            Node::Cube(node) => {
+                node.eval_vectorized_cached(data, context).mapv(|x| x * x * x)
+            },
+
             Node::Pow(left, right) => {
                 let base = left.eval_vectorized_cached(data, context);
                 let exponent = right.eval_vectorized_cached(data, context);

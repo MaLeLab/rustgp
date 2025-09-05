@@ -375,6 +375,11 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
             "log" | "logarithm" => NodeType::Log,
             "sqrt" | "square_root" => NodeType::Sqrt,
             "abs" | "absolute" => NodeType::Abs,
+            "relu" | "relu" => NodeType::ReLU,
+            "tanh" | "tanh" => NodeType::Tanh,
+            "sigmoid" | "sigmoid" => NodeType::Sigmoid,
+            "square" | "square" => NodeType::Square,
+            "cube" | "cube" => NodeType::Cube,
             _ => return Err(Box::from(anyhow::anyhow!("Unrecognized function: {}", func_name))),
         };
 

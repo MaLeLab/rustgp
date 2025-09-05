@@ -59,6 +59,23 @@ impl ScalarEval for Node {
                 }
             },
             Node::Abs(node) => node.eval_cached(data, context).abs(),
+            Node::ReLU(node) => {
+                let val = node.eval_cached(data, context);
+                if val < 0.0 { 0.0 } else { val }
+            },
+            Node::Tanh(node) => node.eval_cached(data, context).tanh(),
+            Node::Sigmoid(node) => {
+                let val = node.eval_cached(data, context);
+                1.0 / (1.0 + (-val).exp())
+            },
+            Node::Square(node) => {
+                let val = node.eval_cached(data, context);
+                val * val
+            },
+            Node::Cube(node) => {
+                let val = node.eval_cached(data, context);
+                val * val * val
+            },
             Node::Min(left, right) => Fprec::min(left.eval_cached(data, context), right.eval_cached(data, context)),
             Node::Max(left, right) => Fprec::max(left.eval_cached(data, context), right.eval_cached(data, context)),
         };

@@ -20,6 +20,11 @@ pub enum VectorInstruction {
     Pow(usize, usize),
     Sqrt(usize),
     Abs(usize),
+    ReLU(usize),
+    Tanh(usize),
+    Sigmoid(usize),
+    Square(usize),
+    Cube(usize),
     Min(usize, usize),
     Max(usize, usize),
     // Istruzioni speciali per la cache
@@ -182,6 +187,41 @@ impl Node {
                 *stack_counter += 1;
                 pos
             },
+            Node::ReLU(node) => {
+                let node_pos = node.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
+                instructions.push(VectorInstruction::ReLU(node_pos));
+                let pos = *stack_counter;
+                *stack_counter += 1;
+                pos
+            },
+            Node::Tanh(node) => {
+                let node_pos = node.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
+                instructions.push(VectorInstruction::Tanh(node_pos));
+                let pos = *stack_counter;
+                *stack_counter += 1;
+                pos
+            },
+            Node::Sigmoid(node) => {
+                let node_pos = node.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
+                instructions.push(VectorInstruction::Sigmoid(node_pos));
+                let pos = *stack_counter;
+                *stack_counter += 1;
+                pos
+            },
+            Node::Square(node) => {
+                let node_pos = node.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
+                instructions.push(VectorInstruction::Square(node_pos));
+                let pos = *stack_counter;
+                *stack_counter += 1;
+                pos
+            },
+            Node::Cube(node) => {
+                let node_pos = node.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
+                instructions.push(VectorInstruction::Cube(node_pos));
+                let pos = *stack_counter;
+                *stack_counter += 1;
+                pos
+            },
             Node::Pow(left, right) => {
                 let left_pos = left.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
                 let right_pos = right.compile_recursive(instructions, stack_counter, cache_points, node_hashes);
@@ -292,6 +332,26 @@ fn execute_instructions(
             },
             VectorInstruction::Abs(idx) => {
                 let result = stack[*idx].mapv(|x| x.abs());
+                stack.push(result);
+            },
+            VectorInstruction::ReLU(idx) => {
+                let result = stack[*idx].mapv(|x| if x < 0.0 { 0.0 } else { x });
+                stack.push(result);
+            },
+            VectorInstruction::Tanh(idx) => {
+                let result = stack[*idx].mapv(|x| x.tanh());
+                stack.push(result);
+            },
+            VectorInstruction::Sigmoid(idx) => {
+                let result = stack[*idx].mapv(|x| 1.0 / (1.0 + (-x).exp()));
+                stack.push(result);
+            },
+            VectorInstruction::Square(idx) => {
+                let result = stack[*idx].mapv(|x| x * x);
+                stack.push(result);
+            },
+            VectorInstruction::Cube(idx) => {
+                let result = stack[*idx].mapv(|x| x * x * x);
                 stack.push(result);
             },
             VectorInstruction::Pow(left_idx, right_idx) => {

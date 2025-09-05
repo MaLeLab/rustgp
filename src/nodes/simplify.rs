@@ -64,6 +64,11 @@ impl Simplifier {
             Node::Log(child) => self.simplify_log(child),
             Node::Sqrt(child) => self.simplify_sqrt(child),
             Node::Abs(child) => self.simplify_abs(child),
+            Node::ReLU(child) => self.simplify_relu(child),
+            Node::Tanh(child) => self.simplify_tanh(child),
+            Node::Sigmoid(child) => self.simplify_sigmoid(child),
+            Node::Square(child) => self.simplify_square(child),
+            Node::Cube(child) => self.simplify_cube(child),
         }
     }
 
@@ -315,6 +320,76 @@ impl Simplifier {
         }
     }
 
+    fn simplify_relu(&self, child: &NodeBox) -> Node {
+        let child_simp = self.simplify_once(child);
+
+        match &child_simp {
+            Node::Constant(x) => Node::Constant(x.max(0.0)),
+
+            // relu(relu(x)) → relu(x)
+            Node::ReLU(inner) => Node::ReLU(inner.clone()),
+
+            _ => Node::ReLU(NodeBox::new(child_simp)),
+        }
+    }
+
+    fn simplify_tanh(&self, child: &NodeBox) -> Node {
+        let child_simp = self.simplify_once(child);
+
+        match &child_simp {
+            // tanh(0) → 0
+            Node::Constant(0.0) => Node::Constant(0.0),
+
+            Node::Constant(x) => Node::Constant(x.tanh()),
+
+            _ => Node::Tanh(NodeBox::new(child_simp)),
+        }
+    }
+
+    fn simplify_sigmoid(&self, child: &NodeBox) -> Node {
+        let child_simp = self.simplify_once(child);
+
+        match &child_simp {
+            // sigmoid(0) → 0.5
+            Node::Constant(0.0) => Node::Constant(0.5),
+
+            Node::Constant(x) => {
+                let exp_neg = (-x).exp();
+                Node::Constant(1.0 / (1.0 + exp_neg))
+            },
+
+            _ => Node::Sigmoid(NodeBox::new(child_simp)),
+        }
+    }
+
+    fn simplify_square(&self, child: &NodeBox) -> Node {
+        let child_simp = self.simplify_once(child);
+
+        match &child_simp {
+            // square(0) → 0
+            Node::Constant(0.0) => Node::Constant(0.0),
+
+            // square(1) → 1
+            Node::Constant(1.0) => Node::Constant(1.0),
+
+            _ => Node::Square(NodeBox::new(child_simp)),
+        }
+    }
+
+    fn simplify_cube(&self, child: &NodeBox) -> Node {
+        let child_simp = self.simplify_once(child);
+
+        match &child_simp {
+            // cube(0) → 0
+            Node::Constant(0.0) => Node::Constant(0.0),
+
+            // cube(1) → 1
+            Node::Constant(1.0) => Node::Constant(1.0),
+
+            _ => Node::Cube(NodeBox::new(child_simp)),
+        }
+    }
+
     /// Verifica se due nodi sono strutturalmente uguali
     fn nodes_equal(&self, node1: &Node, node2: &Node) -> bool {
         match (node1, node2) {
@@ -336,7 +411,12 @@ impl Simplifier {
             (Node::Exp(c1), Node::Exp(c2)) |
             (Node::Log(c1), Node::Log(c2)) |
             (Node::Sqrt(c1), Node::Sqrt(c2)) |
-            (Node::Abs(c1), Node::Abs(c2)) => {
+            (Node::Abs(c1), Node::Abs(c2)) |
+            (Node::ReLU(c1), Node::ReLU(c2)) |
+            (Node::Tanh(c1), Node::Tanh(c2)) |
+            (Node::Sigmoid(c1), Node::Sigmoid(c2)) |
+            (Node::Square(c1), Node::Square(c2)) |
+            (Node::Cube(c1), Node::Cube(c2)) => {
                 self.nodes_equal(c1, c2)
             },
             

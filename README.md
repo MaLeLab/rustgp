@@ -224,9 +224,16 @@ The `--fset` parameter allows you to restrict the available mathematical operati
 - `exp`, `exponential` - Exponential function
 - `log`, `logarithm` - Natural logarithm
 
+**Non-Linear Activation Functions:**
+- `relu`, `relu` - ReLU function
+- `sigmoid`, `sigmoid` - Sigmoid function
+- `tanh`, `tanh` - Hyperbolic Tangent
+
 **Other Functions:**
 - `sqrt`, - Square root `square_root`
 - `abs`, `absolute` - Absolute value
+- `square`, `square` - Square
+- `cube`, `cube` - Cube
 
 **Examples:**
 ``` bash

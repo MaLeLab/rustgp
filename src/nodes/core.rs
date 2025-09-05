@@ -17,6 +17,11 @@ pub enum Node {
     Pow(NodeBox, NodeBox),
     Sqrt(NodeBox),
     Abs(NodeBox),
+    ReLU(NodeBox),
+    Tanh(NodeBox),
+    Sigmoid(NodeBox),
+    Square(NodeBox),
+    Cube(NodeBox),
     Min(NodeBox, NodeBox),
     Max(NodeBox, NodeBox),
 }
@@ -25,7 +30,7 @@ pub enum Node {
 #[derive(PartialEq)]
 pub enum NodeType {
     Sum, Sub, Mul, Div, Pow, Min, Max,
-    Cos, Sin, Exp, Log, Sqrt, Abs,
+    Cos, Sin, Exp, Log, Sqrt, Abs, ReLU, Tanh, Sigmoid, Square, Cube,
 }
 
 impl Node {
@@ -52,6 +57,11 @@ impl Node {
             Node::Pow(left, right) => format!("pow({}, {})", left.describe(), right.describe()),
             Node::Sqrt(node) => format!("sqrt({})", node.describe()),
             Node::Abs(node) => format!("abs({})", node.describe()),
+            Node::ReLU(node) => format!("relu({})", node.describe()),
+            Node::Tanh(node) => format!("tanh({})", node.describe()),
+            Node::Sigmoid(node) => format!("sigmoid({})", node.describe()),
+            Node::Square(node) => format!("square({})", node.describe()),
+            Node::Cube(node) => format!("cube({})", node.describe()),
             Node::Min(left, right) => format!("min({}, {})", left.describe(), right.describe()),
             Node::Max(left, right) => format!("max({}, {})", left.describe(), right.describe()),
         }
@@ -94,7 +104,12 @@ impl Node {
             Node::Exp(node) |
             Node::Log(node) |
             Node::Sqrt(node) |
-            Node::Abs(node) => {
+            Node::Abs(node) |
+            Node::ReLU(node) |
+            Node::Tanh(node) |
+            Node::Sigmoid(node) |
+            Node::Square(node) |
+            Node::Cube(node) => {
                 node.clone_subtree(node_number - 1)
             }
         }
@@ -132,7 +147,12 @@ impl Node {
             Node::Exp(node) |
             Node::Log(node) |
             Node::Sqrt(node) |
-            Node::Abs(node) => {
+            Node::Abs(node) |
+            Node::ReLU(node) |
+            Node::Tanh(node) |
+            Node::Sigmoid(node) |
+            Node::Square(node) |
+            Node::Cube(node) => {
                 if node_number == 1 {
                     *node = child;
                 } else {
@@ -155,7 +175,7 @@ pub fn count_nodes(node: &Node) -> usize {
         },
         Node::Cos(node) | Node::Sin(node) |
         Node::Exp(node) | Node::Log(node) |
-        Node::Sqrt(node) | Node::Abs(node) => {
+        Node::Sqrt(node) | Node::Abs(node) | Node::ReLU(node) | Node::Tanh(node) | Node::Sigmoid(node) | Node::Square(node) | Node::Cube(node) => {
             1 + count_nodes(node)
         }
     }
@@ -187,7 +207,7 @@ fn node_at(node: &Node, index: usize) -> Option<&Node> {
         Node::Exp(child) |
         Node::Log(child) |
         Node::Sqrt(child) |
-        Node::Abs(child) => {
+        Node::Abs(child) | Node::ReLU(child) | Node::Tanh(child) | Node::Sigmoid(child) | Node::Square(child) | Node::Cube(child) => {
             node_at(child, index - 1)
         }
     }
@@ -221,7 +241,7 @@ fn calc_depth(node: &Node, d: usize) -> usize {
         Node::Exp(child) |
         Node::Log(child) |
         Node::Sqrt(child) |
-        Node::Abs(child) => {
+        Node::Abs(child) | Node::ReLU(child) | Node::Tanh(child) | Node::Sigmoid(child) | Node::Square(child) | Node::Cube(child) => {
             calc_depth(child, d + 1)
         }
     }

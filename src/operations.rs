@@ -7,7 +7,8 @@ const NODE_TYPES: &[NodeType] = &[
     NodeType::Sum, NodeType::Sub, NodeType::Mul, NodeType::Div,
     NodeType::Pow, NodeType::Min, NodeType::Max,
     NodeType::Cos, NodeType::Sin, NodeType::Exp, NodeType::Log,
-    NodeType::Sqrt, NodeType::Abs
+    NodeType::Sqrt, NodeType::Abs,
+    NodeType::ReLU, NodeType::Tanh, NodeType::Sigmoid, NodeType::Square, NodeType::Cube
 ];
 
 pub struct Variables{
@@ -99,7 +100,8 @@ fn random_node(rng: &mut impl Rng, available: Option<&[NodeType]>) -> (NodeType,
         NodeType::Sum | NodeType::Sub | NodeType::Mul | NodeType::Div |
         NodeType::Pow | NodeType::Min | NodeType::Max => 2,
         NodeType::Cos | NodeType::Sin | NodeType::Exp | NodeType::Log |
-        NodeType::Sqrt | NodeType::Abs => 1,
+        NodeType::Sqrt | NodeType::Abs |
+        NodeType::ReLU | NodeType::Tanh | NodeType::Sigmoid | NodeType::Square | NodeType::Cube => 1,
     };
 
     (node_type.clone(), arity)
@@ -159,6 +161,10 @@ fn create_node_from_type(node_type: NodeType, children: Vec<NodeBox>) -> Node {
         NodeType::Log => Node::Log(children[0].clone()),
         NodeType::Sqrt => Node::Sqrt(children[0].clone()),
         NodeType::Abs => Node::Abs(children[0].clone()),
-        
+        NodeType::ReLU => Node::ReLU(children[0].clone()),
+        NodeType::Tanh => Node::Tanh(children[0].clone()),
+        NodeType::Sigmoid => Node::Sigmoid(children[0].clone()),
+        NodeType::Square => Node::Square(children[0].clone()),
+        NodeType::Cube => Node::Cube(children[0].clone()),
     }
 }
