@@ -372,6 +372,9 @@ impl Simplifier {
             // square(1) → 1
             Node::Constant(1.0) => Node::Constant(1.0),
 
+            // square(-1) → 1
+            Node::Constant(-1.0) => Node::Constant(1.0),
+
             _ => Node::Square(NodeBox::new(child_simp)),
         }
     }
@@ -385,6 +388,9 @@ impl Simplifier {
 
             // cube(1) → 1
             Node::Constant(1.0) => Node::Constant(1.0),
+
+            // cube(-1) → -1
+            Node::Constant(-1.0) => Node::Constant(-1.0),
 
             _ => Node::Cube(NodeBox::new(child_simp)),
         }
