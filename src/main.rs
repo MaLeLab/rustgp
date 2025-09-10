@@ -67,6 +67,8 @@ struct Args {
     pstdout: bool,
     #[arg(long, help = "Hide progress bars completely")]
     no_progress: bool,
+    #[arg(long, help = "Tells how often to log generation info (default: 1, every generation)")]
+    generation_logging_step: Option<usize>,
     #[arg(long, help = "Cache size (default: 10000)")]
     cache_size: Option<usize>,
     #[arg(long, help = "Output type: progress, tui")]
@@ -111,6 +113,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         val_metrics: args.val_metrics.or(config.val_metrics),
         pstdout: Some(args.pstdout || config.pstdout.unwrap_or(false)),
         no_progress: Some(args.no_progress || config.no_progress.unwrap_or(false)),
+        generation_logging_step: args.generation_logging_step.or(config.generation_logging_step),
         cache_size: args.cache_size.or(config.cache_size),
         output_type: args.output_type.or(config.output_type),
         csv_output: args.csv_output.or(config.csv_output),
@@ -156,6 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let header = final_config.header.unwrap_or(Defaults::HEADER);
     let pop = final_config.pop.unwrap_or(Defaults::POP);
     let generations = final_config.generations.unwrap_or(Defaults::GENERATIONS);
+    let generation_logging_step = final_config.generation_logging_step.unwrap_or(Defaults::GENERATION_LOGGING_STEP);
     let cache_size = final_config.cache_size.unwrap_or(Defaults::CACHE_SIZE);
     let output_type = final_config.output_type.unwrap_or_else(|| Defaults::OUTPUT_TYPE.to_string());
     let no_progress = final_config.no_progress.unwrap_or(Defaults::NO_PROGRESS);
@@ -280,6 +284,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
         println!("👥 Population size: {}", population_size);
         println!("🔄 Generations: {}", generations);
+        println!("📝 Generation logging step: {}", generation_logging_step);
         println!("🔧 Simplification: {}", simplify);
         println!("🪦 Age limit: {}", age_limit);
     }
@@ -344,6 +349,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         cores_to_use,
         simplify,
         age_limit,
+        generation_logging_step,
     );
 
     if let Some(tui_observer) = tui_observer_opt {

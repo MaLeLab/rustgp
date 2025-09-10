@@ -42,17 +42,17 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum
 # Utilizzo di funzione di fitness personalizzata
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
 # Configurazione cache personalizzata per ottimizzare performance
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache_size 50000
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-size 50000
 # Interactive TUI Mode**
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output_type tui
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output-type tui
 # CSV logging for evolution metrics
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv_output results.csv --csv_metrics fitness,diversity,time
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv-output results.csv --csv-metrics fitness,diversity,time
 # Expression simplification enabled
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
 # Multiple validation metrics tracking
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --val_metrics mse,mae
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --val-metrics mse,mae
 # Age-based population management
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --age_limit 10
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --age-limit 10
 
 ```
 
@@ -67,7 +67,7 @@ cargo run --
 --pop 1000 
 --generations 500 
 --cores 8 
---cache_size 200000
+--cache-size 200000
 # Using fixed seed with restricted function set, reduced cache and MAE fitness
 cargo run -- 
 --dataset data/regression.csv 
@@ -79,7 +79,7 @@ cargo run --
 --generations 300 
 --fset sum,sub,mul,div 
 --fitness mae 
---cache_size 25000
+--cache-size 25000
 # Specifying training and validation ranges with maximized cache and R² fitness
 cargo run -- 
 --dataset data/large_dataset.csv 
@@ -92,14 +92,14 @@ cargo run --
 --generations 400 
 --fset sin,cos,exp,log 
 --fitness rsquared 
---cache_size 500000
+--cache-size 500000
 # TUI Mode with Custom Configuration**
 cargo run --
 --dataset data/experiment.csv
 --variables 0,1,2,3
 --target 4
 --header
---output_type tui
+--output-type tui
 --pop 1000
 --generations 300
 --fitness rsquared
@@ -109,8 +109,8 @@ cargo run --
 --variables 0,1,2,3
 --target 4
 --header
---csv_output evolution_log.csv
---csv_metrics fitness,diversity,time,cache_hits
+--csv-output evolution_log.csv
+--csv-metrics fitness,diversity,time,cache_hits
 --pop 800
 --generations 500
 
@@ -143,14 +143,15 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--fset` | `-f` | Custom function set (comma-separated) | All functions |
 | `--fitness` |  | Fitness function type | ac_length     |
 | `--cache-size` |  | LRU cache size for expression evaluation | 100000        |
-| `--output_type` |  | Output mode: progress, tui, empty | progress      |
+| `--output-type` |  | Output mode: progress, tui, empty | progress      |
 | `--pstdout` |  | Show progress bar on stdout | false         |
 | `--no-progress` |  | Disable progress bar | false         |
-| `--csv_output` |  | CSV file path for logging evolution metrics | None          |
-| `--csv_metrics` |  | Comma-separated list of metrics to log | All metrics   |
+| `--csv-output` |  | CSV file path for logging evolution metrics | None          |
+| `--csv-metrics` |  | Comma-separated list of metrics to log | All metrics   |
 | `--simplify` |  | Enable expression simplification during evolution | false         |
-| `--val_metrics` |  | Multiple validation metrics (comma-separated) | None          |
-| `--age_limit` |  | Maximum age for individuals before removal | -1 (disabled) |
+| `--val-metrics` |  | Multiple validation metrics (comma-separated) | None          |
+| `--age-limit` |  | Maximum age for individuals before removal | -1 (disabled) |
+| `--generation-logging-step` | | Tells how often to log generation info | 1 |
 
 
 ### Fitness Function Options
@@ -269,7 +270,7 @@ x1,x2,x3,target
 ```
 
 ### CSV Metrics Options
-The `--csv_metrics` parameter allows you to specify which metrics to log:
+The `--csv-metrics` parameter allows you to specify which metrics to log:
 - `fitness` - Best fitness value per generation
 - `diversity` - Population diversity metrics
 - `time` - Generation execution time
@@ -393,10 +394,10 @@ range = [0, 800] # Training range validation = [800, 1000] # Validation range
 # Custom functions
 fset = ["sum", "mul", "sin", "cos", "exp", "log"]
 # Fitness and output
-fitness = "ac_length" # Fitness function type output_type = "progress" # Output mode no_progress = false # Hide progress bar pstdout = false # Progress to stdout cache_size = 100000 # Cache size
+fitness = "ac_length" # Fitness function type output-type = "progress" # Output mode no_progress = false # Hide progress bar pstdout = false # Progress to stdout cache-size = 100000 # Cache size
 # CSV logging
-csv_output = "results.csv" 
-csv_metrics = ["fitness", "diversity", "time"]
+csv-output = "results.csv"
+csv-metrics = ["fitness", "diversity", "time"]
 ``` 
 
 ### Using Configuration Files
@@ -408,7 +409,7 @@ cargo run -- --config config.toml
 cargo run -- --config config.toml --pop 2000 --generations 1000
 
 # Mix of config file and CLI arguments
-cargo run -- --config experiments/housing.toml --output_type tui
+cargo run -- --config experiments/housing.toml --output-type tui
 ```
 
 

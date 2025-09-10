@@ -6,6 +6,7 @@ pub struct Defaults;
 impl Defaults {
     pub const POP: usize = 500;
     pub const GENERATIONS: usize = 200;
+    pub const GENERATION_LOGGING_STEP: usize = 1;
     pub const CACHE_SIZE: usize = 10000;
     pub const OUTPUT_TYPE: &'static str = "progress";
     pub const HEADER: bool = false;
@@ -32,6 +33,7 @@ pub struct Config {
     pub val_metrics: Option<Vec<String>>,
     pub pstdout: Option<bool>,
     pub no_progress: Option<bool>,
+    pub generation_logging_step: Option<usize>,
     pub cache_size: Option<usize>,
     pub output_type: Option<String>,
     pub csv_output: Option<PathBuf>,
@@ -59,6 +61,7 @@ impl Default for Config {
             val_metrics: None,
             pstdout: Some(Defaults::PSTDOUT),
             no_progress: Some(Defaults::NO_PROGRESS),
+            generation_logging_step: Some(Defaults::GENERATION_LOGGING_STEP),
             cache_size: Some(Defaults::CACHE_SIZE),
             output_type: Some(Defaults::OUTPUT_TYPE.to_string()),
             csv_output: None,

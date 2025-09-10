@@ -40,7 +40,8 @@ pub fn evolve(
     csv_logger: Option<Arc<Mutex<CsvLogger>>>,
     n_cores: usize,
     simplify: bool,
-    age_limit: i16
+    age_limit: i16,
+    generation_logging_step: usize
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
     notifier.notify(EvolutionEvent::PopulationInitStart {
@@ -268,7 +269,8 @@ pub fn evolve(
                 generation: Some(generation),
             };
 
-            if let Ok(mut logger) = logger.lock() {
+            // Log only at specified generation steps and always the last generation
+            if let Ok(mut logger) = logger.lock() && (generation % generation_logging_step == 0 || generation == generations - 1) {
                 if let Err(e) = logger.log_generation(generation, &metrics) {
                     eprintln!("Errore nel salvataggio CSV: {}", e);
                 }
