@@ -1,11 +1,9 @@
 pub mod core;
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 pub mod eval;
 #[cfg(feature = "vectorized")]
 pub mod vectorized;
 mod cache;
-#[cfg(feature = "compiled")]
-pub mod compiled;
 mod simplify;
 
 // Re-export delle strutture principali
@@ -15,13 +13,11 @@ pub use core::{Node, NodeBox, NodeType};
 pub use core::{count_nodes, swap_nodes, dominates};
 
 // Re-export dei trait
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 pub use eval::ScalarEval;
 #[cfg(feature = "vectorized")]
 pub use vectorized::VectorizedEval;
-#[cfg(feature = "compiled")]
-pub use compiled::CompiledEval;
-pub use cache::{get_cache_hit_ratio, EvaluationContext, clear_cache, initialize_cache};
+pub use cache::{get_cache_hit_ratio, EvaluationContext, initialize_cache};
 pub use simplify::{Simplifier, Simplify}
 ;
 

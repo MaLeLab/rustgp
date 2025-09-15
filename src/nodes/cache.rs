@@ -12,7 +12,7 @@ pub enum EvaluationContext {
 }
 
 // Cache globale LRU per la valutazione scalare
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 static SCALAR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext, u64), Fprec>>>> = Lazy::new(|| {
     Mutex::new(None)
 });
@@ -30,7 +30,7 @@ pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
     let capacity = NonZeroUsize::new(size.max(1))
         .ok_or("La dimensione della cache deve essere maggiore di 0")?;
 
-    #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+    #[cfg(not(feature = "vectorized"))]
     if let Ok(mut cache) = SCALAR_CACHE.lock() {
         *cache = Some(LruCache::new(capacity));
     } else {
@@ -48,7 +48,7 @@ pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
 
 
 /// Crea una chiave per la cache scalare basata sull'hash del nodo e sui dati
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 pub fn create_scalar_cache_key(context: EvaluationContext, node_hash: u64) -> (EvaluationContext, u64) {
     // let data_hash: Vec<u64> = data.iter().map(|&x| x.to_bits()).collect();
     // (context, node_hash, data_hash)
@@ -74,7 +74,7 @@ pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (E
 }
 
 /// Ottiene un valore dalla cache scalare
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 pub fn get_scalar_cache(key: &(EvaluationContext, u64)) -> Option<Fprec> {
     increment_cache_request();
 
@@ -93,7 +93,7 @@ pub fn get_scalar_cache(key: &(EvaluationContext, u64)) -> Option<Fprec> {
 
 
 /// Inserisce un valore nella cache scalare
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 pub fn put_scalar_cache(key: (EvaluationContext, u64), value: Fprec) {
     if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
         if let Some(ref mut cache) = cache_opt.as_mut() {
@@ -134,7 +134,7 @@ pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<Fp
 
 /// Pulisce entrambe le cache
 pub fn clear_cache(context: EvaluationContext) {
-    #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+    #[cfg(not(feature = "vectorized"))]
     if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
         if let Some(ref mut cache) = cache_opt.as_mut() {
             let keys_to_remove: Vec<_> = cache.iter()
@@ -163,7 +163,7 @@ pub fn clear_cache(context: EvaluationContext) {
 }
 
 /// Restituisce statistiche sulla cache scalare
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 pub fn cache_stats() -> (usize, usize) {
     if let Ok(cache_opt) = SCALAR_CACHE.lock() {
         if let Some(ref cache) = cache_opt.as_ref() {

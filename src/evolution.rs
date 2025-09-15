@@ -2,7 +2,7 @@ use crate::Individual;
 use crate::fitness::FitnessFunction;
 #[cfg(feature = "vectorized")]
 use crate::nodes::vectorized::vectorize_data;
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 use crate::nodes::ScalarEval;
 #[cfg(feature = "vectorized")]
 use crate::nodes::VectorizedEval;
@@ -10,7 +10,7 @@ use crate::nodes::{EvaluationContext, Node, NodeType, dominates, get_cache_hit_r
 #[cfg(feature = "compiled")]
 use crate::nodes::compiled::{CompiledEval, vectorize_data};
 use crate::operations::{Variables, crossover, mutate, ramped_half_and_half};
-use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
+use indicatif::ProgressDrawTarget;
 #[cfg(any(feature = "vectorized", feature = "compiled"))]
 use ndarray::Array2;
 use rand::prelude::*;
@@ -96,7 +96,7 @@ pub fn evolve(
         }
         tobe.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
-            #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+            #[cfg(not(feature = "vectorized"))]
             let fitness = evaluate_individual(
                 individual,
                 &training,
@@ -157,7 +157,7 @@ pub fn evolve(
         let gen_start = Instant::now();
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         let mut val_results = Vec::new();
-        #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+        #[cfg(not(feature = "vectorized"))]
         for val_metric in val_metrics.iter() {
             val_results.push(evaluate_individual(
                 &population[0].tree,
@@ -233,7 +233,7 @@ pub fn evolve(
 
         new_population.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
-            #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+            #[cfg(not(feature = "vectorized"))]
             let fitness = evaluate_individual(
                 individual,
                 &training,
@@ -332,7 +332,7 @@ pub fn evolve(
     let best_individual = &population[0].tree;
     let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
     let mut best_validation = Vec::new();
-    #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+    #[cfg(not(feature = "vectorized"))]
     for val_metric in val_metrics.iter() {
         best_validation.push(evaluate_individual(
             &best_individual,
@@ -539,7 +539,7 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     seen_hashes.insert(hash);
     true
 }
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 fn evaluate_individual(
     individual: &Node,
     data: &Vec<Vec<Fprec>>,

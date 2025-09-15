@@ -26,7 +26,7 @@ use evolution::evolve;
 use nodes::initialize_cache;
 use types::Fprec;
 use ui::*;
-use logger::{CsvLogger, CsvMetrics};
+use logger::CsvLogger;
 use crate::config::{Config, Defaults};
 
 #[derive(Parser)]
@@ -175,7 +175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(all(feature = "compiled", not(feature = "vectorized")))]
         println!("🚀 Compiled mode activated!");
 
-        #[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+        #[cfg(not(feature = "vectorized"))]
         println!("🐌 Scalar mode activated!");
 
         #[cfg(feature = "float32")]
@@ -381,11 +381,11 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
             "log" | "logarithm" => NodeType::Log,
             "sqrt" | "square_root" => NodeType::Sqrt,
             "abs" | "absolute" => NodeType::Abs,
-            "relu" | "relu" => NodeType::ReLU,
-            "tanh" | "tanh" => NodeType::Tanh,
-            "sigmoid" | "sigmoid" => NodeType::Sigmoid,
-            "square" | "square" => NodeType::Square,
-            "cube" | "cube" => NodeType::Cube,
+            "relu" => NodeType::ReLU,
+            "tanh" => NodeType::Tanh,
+            "sigmoid" => NodeType::Sigmoid,
+            "square" => NodeType::Square,
+            "cube" => NodeType::Cube,
             _ => return Err(Box::from(anyhow::anyhow!("Unrecognized function: {}", func_name))),
         };
 

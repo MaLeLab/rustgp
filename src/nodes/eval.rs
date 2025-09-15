@@ -1,4 +1,4 @@
-#[cfg(all(not(feature = "vectorized"), not(feature = "compiled")))]
+#[cfg(not(feature = "vectorized"))]
 use crate::nodes::cache::{create_scalar_cache_key, get_scalar_cache, put_scalar_cache, EvaluationContext};
 use super::core::Node;
 use crate::types::Fprec;
