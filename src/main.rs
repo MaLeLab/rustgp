@@ -169,11 +169,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     initialize_cache(cache_size)?;
 
     if output_type != "tui" && output_type != "empty" {
-        #[cfg(all(feature = "vectorized", not(feature = "compiled")))]
+        #[cfg(feature = "vectorized")]
         println!("🔢 Vectorized mode activated!");
-
-        #[cfg(all(feature = "compiled", not(feature = "vectorized")))]
-        println!("🚀 Compiled mode activated!");
 
         #[cfg(not(feature = "vectorized"))]
         println!("🐌 Scalar mode activated!");

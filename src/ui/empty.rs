@@ -1,21 +1,21 @@
 use crate::ui::observer::{EvolutionEvent, EvolutionObserver};
 
 pub struct EmptyObserver {
-    no_progress: bool,
-    stdout: bool,
+    _no_progress: bool,
+    _stdout: bool,
 }
 
 impl EmptyObserver {
-    pub fn new(no_progress: bool, stdout: bool) -> Self {
+    pub fn new(_no_progress: bool, _stdout: bool) -> Self {
         Self {
-            no_progress,
-            stdout,
+            _no_progress,
+            _stdout,
         }
     }
 }
 
 impl EvolutionObserver for EmptyObserver {
-    fn notify(&self, event: EvolutionEvent) {
+    fn notify(&self, _event: EvolutionEvent) {
 
     }
 }

@@ -18,6 +18,5 @@ pub use eval::ScalarEval;
 #[cfg(feature = "vectorized")]
 pub use vectorized::VectorizedEval;
 pub use cache::{get_cache_hit_ratio, EvaluationContext, initialize_cache};
-pub use simplify::{Simplifier, Simplify}
-;
+pub use simplify::{Simplifier};
 

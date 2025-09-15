@@ -8,14 +8,13 @@ use crossterm::{
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use ratatui::{
-    backend::{Backend, CrosstermBackend},
+    backend::CrosstermBackend,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     symbols,
     Terminal,
-    text::{Line, Span},
     widgets::{
-        Axis, Block, Borders, Chart, Dataset, Gauge, LineGauge, List, ListItem, Paragraph, Wrap,
+        Axis, Block, Borders, Chart, Dataset, Gauge, List, ListItem, Paragraph, Wrap,
     },
 };
 use std::collections::VecDeque;
@@ -172,7 +171,7 @@ impl EvolutionObserver for TuiObserver {
                 *self.population_progress.lock().unwrap() = (current, total);
                 *self.status_message.lock().unwrap() = format!("Initializing population... {}/{}", current, total);
             }
-            EvolutionEvent::PopulationInitComplete { diversity, elapsed } => {
+            EvolutionEvent::PopulationInitComplete { diversity, elapsed: _ } => {
                 *self.status_message.lock().unwrap() = format!(
                     "Population ready - Diversity: {:.1}%",
                     diversity
@@ -197,7 +196,7 @@ impl EvolutionObserver for TuiObserver {
                 cache_hit_ratio,
                 diversity,
                 elapsed: _,
-                removed,
+                removed: _,
             } => {
                 // Update current generation
                 *self.current_generation.lock().unwrap() = generation;
@@ -230,11 +229,11 @@ impl EvolutionObserver for TuiObserver {
             }
             EvolutionEvent::EvolutionComplete {
                 best_individual,
-                final_fitness,
-                final_validation,
-                final_diversity,
+                final_fitness: _,
+                final_validation: _,
+                final_diversity: _,
                 total_elapsed,
-                best_individual_simp: String,
+                best_individual_simp: _,
             } => {
                 // Update with final best individual
                 *self.best_individual.lock().unwrap() = best_individual.clone();

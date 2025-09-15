@@ -27,7 +27,7 @@ pub struct CsvLogger {
 impl CsvLogger {
     pub fn new(file_path: PathBuf, metrics_to_save: Vec<String>) -> Result<Self, Box<dyn std::error::Error>> {
         // Crea il file se non esistente
-        let mut file = OpenOptions::new()
+        OpenOptions::new()
             .create(true)
             .write(true)
             .truncate(true)

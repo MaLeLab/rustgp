@@ -1,8 +1,6 @@
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
-use crate::types::Fprec;
 use crate::ui::observer::{EvolutionEvent, EvolutionObserver};
 use std::sync::{Arc, Mutex};
-use crate::nodes::{Node, Simplifier};
 use crate::utils::format_fitness_value;
 
 pub struct ProgressBarObserver {
@@ -50,11 +48,11 @@ impl EvolutionObserver for ProgressBarObserver {
                     generation,
                     best_fitness,
                     best_validation,
-                    best_individual,
+                    best_individual: _,
                     cache_hit_ratio,
                     diversity,
                     elapsed: _,
-                    removed,
+                    removed: _,
                 } => {
                     let fitness_display = format_fitness_value(&best_fitness);
                     let fitness_val_display = best_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
@@ -69,7 +67,7 @@ impl EvolutionObserver for ProgressBarObserver {
                     final_diversity,
                     best_individual,
                     total_elapsed,
-                    best_individual_simp: String,
+                    best_individual_simp: _,
                 } => {
                     println!("\n🎯 === FINAL RESULTS ===");
                     println!(
@@ -128,7 +126,7 @@ impl EvolutionObserver for ProgressBarObserver {
                 generation,
                 best_fitness,
                 best_validation,
-                best_individual,
+                best_individual: _,
                 cache_hit_ratio,
                 diversity,
                 elapsed: _,
@@ -169,7 +167,6 @@ impl EvolutionObserver for ProgressBarObserver {
                 println!("🧮 Best individual   (original): {}", best_individual);
                 println!("🧮 Best individual (simplified): {}", best_individual_simp);
             }
-            _ => {}
         }
     }
 }

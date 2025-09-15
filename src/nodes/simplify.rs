@@ -437,23 +437,6 @@ impl Default for Simplifier {
     }
 }
 
-/// Trait per aggiungere metodi di semplificazione ai nodi
-pub trait Simplify {
-    fn simplify(&self) -> Self;
-    fn simplify_with(&self, simplifier: &Simplifier) -> Self;
-}
-
-impl Simplify for Node {
-    fn simplify(&self) -> Self {
-        let simplifier = Simplifier::default();
-        simplifier.simplify(self)
-    }
-    
-    fn simplify_with(&self, simplifier: &Simplifier) -> Self {
-        simplifier.simplify(self)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

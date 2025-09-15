@@ -1,6 +1,5 @@
 use crate::types::Fprec;
 use std::sync::Arc;
-use std::time::Instant;
 
 #[derive(Debug, Clone)]
 pub enum EvolutionEvent {

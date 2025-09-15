@@ -1,6 +1,5 @@
 use crate::nodes::{count_nodes, Node};
 use crate::types::Fprec;
-use std::num;
 
 pub trait FitnessFunction: Send + Sync {
     fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec>;
@@ -18,7 +17,7 @@ pub struct AbsCorrFitness;
 pub struct AbsCorrLengthFitness;
 
 impl FitnessFunction for MSEFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
         let mut total_error = 0.0;
         for (prediction, target) in predictions.iter().zip(targets.iter()) {
             total_error += (prediction - target).powi(2);
@@ -61,7 +60,7 @@ impl FitnessFunction for MSENodesFitness {
 }
 
 impl FitnessFunction for MAEFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
         let mut total_error = 0.0;
         for (prediction, target) in predictions.iter().zip(targets.iter()) {
             total_error += (prediction - target).abs();
@@ -93,7 +92,7 @@ impl FitnessFunction for MAELengthFitness {
 
 
 impl FitnessFunction for RSquaredFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
         let target_mean = targets.iter().sum::<Fprec>() / targets.len() as Fprec;
 
         let mut ss_res = 0.0;
@@ -138,7 +137,7 @@ impl FitnessFunction for RSquaredLengthDepthFitness {
 }
 
 impl FitnessFunction for AbsCorrFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
         if predictions.is_empty() || predictions.len() != targets.len() {
             return vec![Fprec::INFINITY];
         }

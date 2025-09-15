@@ -7,11 +7,8 @@ use crate::nodes::ScalarEval;
 #[cfg(feature = "vectorized")]
 use crate::nodes::VectorizedEval;
 use crate::nodes::{EvaluationContext, Node, NodeType, dominates, get_cache_hit_ratio, Simplifier};
-#[cfg(feature = "compiled")]
-use crate::nodes::compiled::{CompiledEval, vectorize_data};
 use crate::operations::{Variables, crossover, mutate, ramped_half_and_half};
-use indicatif::ProgressDrawTarget;
-#[cfg(any(feature = "vectorized", feature = "compiled"))]
+#[cfg(feature = "vectorized")]
 use ndarray::Array2;
 use rand::prelude::*;
 use rand::rngs::StdRng;
@@ -49,7 +46,7 @@ pub fn evolve(
     });
     let is_multi = fitness_function.n_objectives() < 2;
 
-    #[cfg(any(feature = "vectorized", feature = "compiled"))]
+    #[cfg(feature = "vectorized")]
     let (vect_data, target_vec) = {
         let vect_data = vectorize_data(&training)?;
         let target = training
@@ -58,7 +55,7 @@ pub fn evolve(
             .collect::<Vec<Fprec>>();
         (vect_data, target)
     };
-    #[cfg(any(feature = "vectorized", feature = "compiled"))]
+    #[cfg(feature = "vectorized")]
     let (vect_validation, target_validation_vec) = {
         let vect_validation = vectorize_data(&validation)?;
         let target = validation
@@ -104,7 +101,7 @@ pub fn evolve(
                 EvaluationContext::Training,
                 fitness_function.as_ref(),
             );
-            #[cfg(any(feature = "vectorized", feature = "compiled"))]
+            #[cfg(feature = "vectorized")]
             let fitness = evaluate_individual(
                 individual,
                 vect_data.clone(),
@@ -167,7 +164,7 @@ pub fn evolve(
                 val_metric.as_ref(),
             ));
         }
-        #[cfg(any(feature = "vectorized", feature = "compiled"))]
+        #[cfg(feature = "vectorized")]
         for val_metric in val_metrics.iter() {
             val_results.push(evaluate_individual(
                 &population[0].tree,
@@ -241,7 +238,7 @@ pub fn evolve(
                 EvaluationContext::Training,
                 fitness_function.as_ref(),
             );
-            #[cfg(any(feature = "vectorized", feature = "compiled"))]
+            #[cfg(feature = "vectorized")]
             let fitness = evaluate_individual(
                 individual,
                 vect_data.clone(),
@@ -342,7 +339,7 @@ pub fn evolve(
             val_metric.as_ref(),
         ));
     }
-    #[cfg(any(feature = "vectorized", feature = "compiled"))]
+    #[cfg(feature = "vectorized")]
     for val_metric in val_metrics.iter() {
         best_validation.push(crate::evolution::evaluate_individual(
             &best_individual,
@@ -563,28 +560,6 @@ fn evaluate_individual(
 ) -> Vec<Fprec> {
     let predictions = individual.eval_batch_vectorized(data.view(), context);
     fitness_fn.evaluate(&predictions, target, individual)
-}
-
-#[cfg(feature = "compiled")]
-fn evaluate_individual(
-    individual: &Node,
-    data: Array2<Fprec>,
-    target: &Vec<Fprec>,
-    context: EvaluationContext,
-    fitness_fn: &dyn FitnessFunction,
-) -> Vec<Fprec> {
-    let predictions = individual.eval_compiled(data.view(), context);
-    fitness_fn.evaluate(&predictions, target, individual)
-}
-
-fn create_draw_target(no_progress: bool, stdout: bool) -> ProgressDrawTarget {
-    if no_progress {
-        ProgressDrawTarget::hidden()
-    } else if stdout {
-        ProgressDrawTarget::stdout()
-    } else {
-        ProgressDrawTarget::stderr()
-    }
 }
 
 pub fn simplify_individual(node: &Node) -> Node {
