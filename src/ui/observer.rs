@@ -34,6 +34,7 @@ pub trait EvolutionObserver: Send + Sync {
     fn notify(&self, event: EvolutionEvent);
 }
 
+#[derive(Clone)]
 pub struct EvolutionNotifier {
     observers: Vec<Arc<dyn EvolutionObserver>>,
 }

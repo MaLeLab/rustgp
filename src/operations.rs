@@ -11,6 +11,7 @@ const NODE_TYPES: &[NodeType] = &[
     NodeType::ReLU, NodeType::Tanh, NodeType::Sigmoid, NodeType::Square, NodeType::Cube
 ];
 
+#[derive(Clone)]
 pub struct Variables{
     pub(crate) indices: Vec<usize>,
     pub(crate) names: Option<Vec<String>>

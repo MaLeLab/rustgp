@@ -6,8 +6,8 @@ use crate::nodes::vectorized::vectorize_data;
 use crate::nodes::ScalarEval;
 #[cfg(feature = "vectorized")]
 use crate::nodes::VectorizedEval;
-use crate::nodes::{EvaluationContext, Node, NodeType, dominates, get_cache_hit_ratio, Simplifier};
-use crate::operations::{Variables, crossover, mutate, ramped_half_and_half};
+use crate::nodes::{EvaluationContext, Node, dominates, get_cache_hit_ratio, Simplifier};
+use crate::operations::{crossover, mutate, ramped_half_and_half};
 #[cfg(feature = "vectorized")]
 use ndarray::Array2;
 use rand::prelude::*;
@@ -17,50 +17,36 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::types::Fprec;
-use crate::ui::{EvolutionEvent, EvolutionNotifier};
-use crate::logger::{CsvLogger, CsvMetrics};
-use std::sync::{Arc, Mutex};
-
+use crate::ui::EvolutionEvent;
+use crate::logger::CsvMetrics;
+use std::sync::Arc;
+use crate::config::EvolutionParams;
 
 pub fn evolve(
-    generations: usize,
-    population_size: usize,
-    fset: Option<Vec<NodeType>>,
-    fitness_function: Arc<dyn FitnessFunction>,
-    val_metrics: Vec<Arc<dyn FitnessFunction>>,
-    training: &Vec<Vec<Fprec>>,
-    validation: &Vec<Vec<Fprec>>,
-    variables: &Variables,
-    target_index: usize,
+    params: EvolutionParams,
     mut rng: &mut StdRng,
-    notifier: EvolutionNotifier,
-    csv_logger: Option<Arc<Mutex<CsvLogger>>>,
-    n_cores: usize,
-    simplify: bool,
-    age_limit: i16,
-    generation_logging_step: usize
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start_time = Instant::now();
-    notifier.notify(EvolutionEvent::PopulationInitStart {
-        total_size: population_size
+    params.notifier.notify(EvolutionEvent::PopulationInitStart {
+        total_size: params.population_size
     });
-    let is_multi = fitness_function.n_objectives() < 2;
+    let is_multi = params.fitness_function.n_objectives() < 2;
 
     #[cfg(feature = "vectorized")]
     let (vect_data, target_vec) = {
-        let vect_data = vectorize_data(&training)?;
-        let target = training
+        let vect_data = vectorize_data(&params.training)?;
+        let target = params.training
             .iter()
-            .map(|row| row[target_index])
+            .map(|row| row[params.target_index])
             .collect::<Vec<Fprec>>();
         (vect_data, target)
     };
     #[cfg(feature = "vectorized")]
     let (vect_validation, target_validation_vec) = {
-        let vect_validation = vectorize_data(&validation)?;
-        let target = validation
+        let vect_validation = vectorize_data(&params.validation)?;
+        let target = params.validation
             .iter()
-            .map(|row| row[target_index])
+            .map(|row| row[params.target_index])
             .collect::<Vec<Fprec>>();
         (vect_validation, target)
     };
@@ -69,15 +55,15 @@ pub fn evolve(
     let mut seen_hashes: HashSet<u64> = HashSet::new();
     let created_individuals = AtomicUsize::new(0);
 
-    while population.len() < population_size {
-        let mut candidates: Vec<Node> = Vec::with_capacity(population_size);
+    while population.len() < params.population_size {
+        let mut candidates: Vec<Node> = Vec::with_capacity(params.population_size);
         let mut tobe: Vec<Individual> = Vec::new();
-        for _ in 0..population_size {
-            let individual = ramped_half_and_half(&mut rng, 2, 5, &variables, fset.as_deref());
+        for _ in 0..params.population_size {
+            let individual = ramped_half_and_half(&mut rng, 2, 5, &params.variables, params.fset.as_deref());
             candidates.push(individual);
         }
         for candidate in candidates {
-            if population.len() + tobe.len() >= population_size {
+            if population.len() + tobe.len() >= params.population_size {
                 break;
             }
 
@@ -87,7 +73,7 @@ pub fn evolve(
                 tobe.push(Individual {
                     tree: candidate,
                     fitness: None,
-                    ttl: age_limit,
+                    ttl: params.age_limit,
                 });
             }
         }
@@ -107,15 +93,15 @@ pub fn evolve(
                 vect_data.clone(),
                 &target_vec,
                 EvaluationContext::Training,
-                fitness_function.as_ref(),
+                params.fitness_function.as_ref(),
             );
 
             ind.fitness = Some(fitness);
             let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
 
-            notifier.notify(EvolutionEvent::PopulationInitProgress {
+            params.notifier.notify(EvolutionEvent::PopulationInitProgress {
                 current: current,
-                total: population_size,
+                total: params.population_size,
             });
 
         });
@@ -123,7 +109,7 @@ pub fn evolve(
     }
 
     if is_multi {
-        population_pareto_sort(&mut population, n_cores);
+        population_pareto_sort(&mut population, params.n_cores);
     } else {
         population.sort_by(|a, b| {
             let wf = vec![Fprec::INFINITY];
@@ -137,20 +123,20 @@ pub fn evolve(
 
     let initial_diversity = calculate_diversity(&population);
     let init_elapsed = start_time.elapsed();
-    notifier.notify(EvolutionEvent::PopulationInitComplete {
+    params.notifier.notify(EvolutionEvent::PopulationInitComplete {
         diversity: initial_diversity,
         elapsed: init_elapsed,
     });
 
-    notifier.notify(EvolutionEvent::GenerationStart {
+    params.notifier.notify(EvolutionEvent::GenerationStart {
         generation: 0,
-        total_generations: generations,
+        total_generations: params.generations,
     });
 
 
     let worst_fitness = vec![Fprec::INFINITY];
 
-    for generation in 0..generations {
+    for generation in 0..params.generations {
         let gen_start = Instant::now();
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         let mut val_results = Vec::new();
@@ -165,7 +151,7 @@ pub fn evolve(
             ));
         }
         #[cfg(feature = "vectorized")]
-        for val_metric in val_metrics.iter() {
+        for val_metric in params.val_metrics.iter() {
             val_results.push(evaluate_individual(
                 &population[0].tree,
                 vect_validation.clone(),
@@ -175,55 +161,55 @@ pub fn evolve(
             ));
         }
 
-        let mut new_population: Vec<Individual> = Vec::with_capacity(population_size);
+        let mut new_population: Vec<Individual> = Vec::with_capacity(params.population_size);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
 
-        while new_population.len() < population_size {
+        while new_population.len() < params.population_size {
             let what: Fprec = rng.random();
             if what < 0.8 {
-                let selected_first = tournament(&mut rng, population_size);
-                let selected_second = tournament(&mut rng, population_size);
+                let selected_first = tournament(&mut rng, params.population_size);
+                let selected_second = tournament(&mut rng, params.population_size);
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
                 let (mut first_offspring, mut second_offspring) =
                     crossover(&mut rng, &mut first, &mut second);
                 if is_new(&first_offspring, &mut seen_hashes) {
-                    if simplify {
+                    if params.simplify {
                         first_offspring = simplify_individual(&first_offspring);
                     }
                     new_population.push(Individual {
                         tree: first_offspring,
                         fitness: None,
-                        ttl: age_limit,
+                        ttl: params.age_limit,
                     });
                 }
                 if is_new(&second_offspring, &mut seen_hashes) {
-                    if simplify {
+                    if params.simplify {
                         second_offspring = simplify_individual(&second_offspring);
                     }
                     new_population.push(Individual {
                         tree: second_offspring,
                         fitness: None,
-                        ttl: age_limit,
+                        ttl: params.age_limit,
                     });
                 }
             } else if what < 0.97 {
-                let selected = tournament(&mut rng, population_size);
+                let selected = tournament(&mut rng, params.population_size);
                 let mut individual = population[selected].tree.clone();
-                individual = mutate(&mut rng, &mut individual, &variables, fset.as_deref());
+                individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref());
                 if is_new(&individual, &mut seen_hashes) {
                     new_population.push(Individual {
                         tree: individual,
                         fitness: None,
-                        ttl: age_limit,
+                        ttl: params.age_limit,
                     });
                 }
             } else {
-                let individual = ramped_half_and_half(&mut rng, 2, 5, &variables, fset.as_deref());
+                let individual = ramped_half_and_half(&mut rng, 2, 5, &params.variables, params.fset.as_deref());
                 new_population.push(Individual {
                     tree: individual,
                     fitness: None,
-                    ttl: age_limit,
+                    ttl: params.age_limit,
                 });
             }
         }
@@ -244,7 +230,7 @@ pub fn evolve(
                 vect_data.clone(),
                 &target_vec,
                 EvaluationContext::Training,
-                fitness_function.as_ref(),
+                params.fitness_function.as_ref(),
             );
             ind.fitness = Some(fitness);
         });
@@ -253,7 +239,7 @@ pub fn evolve(
         let diversity = calculate_diversity(&population);
         let gen_elapsed = gen_start.elapsed();
 
-        if let Some(ref logger) = csv_logger {
+        if let Some(ref logger) = params.csv_logger {
             let metrics = CsvMetrics {
                 best_fitness: Some(best_fitness.clone()),
                 diversity: Some(diversity),
@@ -262,12 +248,12 @@ pub fn evolve(
                 generation_time: Some(gen_elapsed),
                 cache_hit_ratio: Some(cache_ratio),
                 best_individual: Some(population[0].tree.describe()),
-                population_size: Some(population_size),
+                population_size: Some(params.population_size),
                 generation: Some(generation),
             };
 
             // Log only at specified generation steps and always the last generation
-            if let Ok(mut logger) = logger.lock() && (generation % generation_logging_step == 0 || generation == generations - 1) {
+            if let Ok(mut logger) = logger.lock() && (generation % params.generation_logging_step == 0 || generation == params.generations - 1) {
                 if let Err(e) = logger.log_generation(generation, &metrics) {
                     eprintln!("Errore nel salvataggio CSV: {}", e);
                 }
@@ -279,7 +265,7 @@ pub fn evolve(
         let mut combined_population = Vec::new();
         combined_population.extend(new_population);
         let mut removed: usize = 0;
-        if age_limit > 0 {
+        if params.age_limit > 0 {
             for ind in population.iter() {
                 if ind.ttl > 0 {
                     combined_population.push(ind.clone());
@@ -292,7 +278,7 @@ pub fn evolve(
         }
 
 
-        notifier.notify(EvolutionEvent::GenerationComplete {
+        params.notifier.notify(EvolutionEvent::GenerationComplete {
             generation,
             best_fitness: best_fitness.clone(),
             best_validation: val_results.clone(),
@@ -304,7 +290,7 @@ pub fn evolve(
         });
         
         if is_multi {
-            population_pareto_sort(&mut combined_population, n_cores);
+            population_pareto_sort(&mut combined_population, params.n_cores);
         } else {
             combined_population.sort_by(|a, b| {
                 let wf = vec![Fprec::INFINITY];
@@ -315,14 +301,14 @@ pub fn evolve(
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
         }
-        population = combined_population[..population_size].to_vec();
+        population = combined_population[..params.population_size].to_vec();
 
-        if age_limit > 0 {
+        if params.age_limit > 0 {
             for ind in population.iter_mut() {
                 ind.ttl -= 1;
             }
             // Keep the best individual TTL preserved
-            population[0].ttl = age_limit;
+            population[0].ttl = params.age_limit;
         }
     }
 
@@ -340,7 +326,7 @@ pub fn evolve(
         ));
     }
     #[cfg(feature = "vectorized")]
-    for val_metric in val_metrics.iter() {
+    for val_metric in params.val_metrics.iter() {
         best_validation.push(crate::evolution::evaluate_individual(
             &best_individual,
             vect_validation.clone(),
@@ -354,7 +340,7 @@ pub fn evolve(
     let best_simp = simplify_individual(best_individual);
     let best_simp_str = best_simp.describe();
 
-    notifier.notify(EvolutionEvent::EvolutionComplete {
+    params.notifier.notify(EvolutionEvent::EvolutionComplete {
         final_fitness: best_fitness.clone(),
         final_validation: best_validation.clone(),
         final_diversity,

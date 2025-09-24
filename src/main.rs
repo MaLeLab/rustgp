@@ -27,7 +27,7 @@ use nodes::initialize_cache;
 use types::Fprec;
 use ui::*;
 use logger::CsvLogger;
-use crate::config::{Config, Defaults};
+use crate::config::{Config, Defaults, EvolutionParams};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -330,24 +330,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
-    let result = evolve(
+    let evolution_params = EvolutionParams {
         generations,
-        population_size,
+        population_size: pop,
         fset,
         fitness_function,
         val_metrics,
-        &training,
-        &validation,
-        &variables_obj,
+        training,
+        validation,
+        variables: variables_obj,
         target_index,
-        &mut rng,
         notifier,
         csv_logger,
-        cores_to_use,
+        n_cores: cores_to_use,
         simplify,
         age_limit,
         generation_logging_step,
-    );
+    };
+
+    let result = evolve(evolution_params, &mut rng);
 
     if let Some(tui_observer) = tui_observer_opt {
         if result.is_ok() {

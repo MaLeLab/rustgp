@@ -1,5 +1,12 @@
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
+use crate::fitness::FitnessFunction;
+use crate::logger::CsvLogger;
+use crate::nodes::NodeType;
+use crate::operations::Variables;
+use crate::types::Fprec;
+use crate::ui::EvolutionNotifier;
 
 pub struct Defaults;
 
@@ -72,6 +79,24 @@ impl Default for Config {
     }
 }
 
+
+pub struct EvolutionParams {
+    pub generations: usize,
+    pub population_size: usize,
+    pub fset: Option<Vec<NodeType>>,
+    pub fitness_function: Arc<dyn FitnessFunction>,
+    pub val_metrics: Vec<Arc<dyn FitnessFunction>>,
+    pub training: Vec<Vec<Fprec>>,
+    pub validation: Vec<Vec<Fprec>>,
+    pub variables: Variables,
+    pub target_index: usize,
+    pub notifier: EvolutionNotifier,
+    pub csv_logger: Option<Arc<Mutex<CsvLogger>>>,
+    pub n_cores: usize,
+    pub simplify: bool,
+    pub age_limit: i16,
+    pub generation_logging_step: usize,
+}
 
 
 
