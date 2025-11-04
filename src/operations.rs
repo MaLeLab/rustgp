@@ -39,12 +39,12 @@ fn full(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables, fse
         return random_leaf(rng, variables)
     }
     let (n,a) = random_node(rng, fset);
-    let mut chidlren:Vec<NodeBox> = Vec::new();
+    let mut children:Vec<NodeBox> = Vec::new();
     for _ in 0..a {
-        let node = NodeBox::new(grow(rng, depth+1, max, variables, fset));
-        chidlren.push(node);
+        let node = NodeBox::new(full(rng, depth+1, max, variables, fset));
+        children.push(node);
     }
-    create_node_from_type(n, chidlren)
+    create_node_from_type(n, children)
 }
 pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max:usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
     let d = rng.random_range(min..=max);
