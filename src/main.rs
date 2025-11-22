@@ -12,6 +12,7 @@ mod utils;
 mod logger;
 mod config;
 
+use std::cmp::max;
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
 use operations::{Variables};
@@ -28,6 +29,8 @@ use types::Fprec;
 use ui::*;
 use logger::CsvLogger;
 use crate::config::{Config, Defaults, EvolutionParams};
+use crossterm::style::Stylize;
+use crate::utils::{b, k, v};
 
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
@@ -168,32 +171,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     initialize_cache(cache_size)?;
 
-    if output_type != "tui" && output_type != "empty" {
-        #[cfg(feature = "vectorized")]
-        println!("🔢 Vectorized mode activated!");
-
-        #[cfg(not(feature = "vectorized"))]
-        println!("🐌 Scalar mode activated!");
-
-        #[cfg(feature = "float32")]
-        println!("📏 32-bit precision");
-        println!("💾 Cache initialized - {}", cache_size);
-    }
-
+    let mut fset_output = surround!(k("Function set:"), b("complete (default)"));
     let fset = match &final_config.fset {
         Some(fset_strings) => {
             let parsed_fset = parse_function_set(fset_strings)?;
             if output_type != "tui" && output_type != "empty" {
-                println!("🔧 Custom function set: {:?}", parsed_fset);
+                let ptset = format!("{:?}", parsed_fset);
+                fset_output = surround!(k("Custom function set:"), v(ptset.clone()));
             }
             Some(parsed_fset)
         },
-        None => {
-            if output_type != "tui" && output_type != "empty" {
-                println!("🔧 Function set: complete (default)");
-            }
-            None
-        }
+        None => None
     };
 
     let fitness_function = create_fitness_function(final_config.fitness.as_ref());
@@ -219,21 +207,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let separator = final_config.separator.unwrap_or_else(|| detect_separator(&dataset));
 
-    if output_type != "tui" && output_type != "empty" {
-        println!("🖥️  Available cores: {}", available_cores);
-        println!("⚡ Cores used: {}", cores_to_use);
-        println!("📂 Reading file: {}", dataset.display());
-        println!("🔧 Separator: {}", match separator {
-            '\t' => "TAB".to_string(),
-            ',' => "COMMA".to_string(),
-            _ => format!("'{}'", separator)
-        });
-        println!("📋 Header: {}", if header { "yes" } else { "no" });
-        println!("📊 Variable columns: {:?}", variables);
-        println!("🎯 Target column: {}", target);
-    }
 
-    let (data, variable_names) = read_data_file(
+    let (data, variable_names, output_dataset) = read_data_file(
         &dataset,
         separator,
         header,
@@ -257,9 +232,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let seed = final_config.seed.unwrap_or_else(|| {
         let random_seed = 12345u64;
-        if output_type != "tui" && output_type != "empty" {
-            println!("🎲 Fixed seed (not specified): {}", random_seed);
-        }
         random_seed
     });
 
@@ -273,17 +245,70 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let simplify = final_config.simplify.unwrap_or(false);
 
     if output_type != "tui" && output_type != "empty" {
-        println!("📊 Training rows: {}", training.len());
-        println!("📚 Training from {} to {}", range[0], range[1]);
-        println!("📊 Validation rows: {}", validation.len());
-        println!("👌 Validation from {} to {}", vrange[0], vrange[1]);
-        println!("🎲 Seed used: {}", seed);
-        println!("\n🧬 === GENETIC PROGRAMMING - SYMBOLIC REGRESSION ===");
-        println!("👥 Population size: {}", population_size);
-        println!("🔄 Generations: {}", generations);
-        println!("📝 Generation logging step: {}", generation_logging_step);
-        println!("🔧 Simplification: {}", simplify);
-        println!("🪦 Age limit: {}", age_limit);
+
+        println!("{}", b("╭─── rustgp - symbolic regression made in rust ─────────────────────────────╮"));
+        println!("{}", surround!(&b("")));
+
+        #[cfg(feature = "vectorized")]
+        println!("{}", surround!(&"Vectorized mode activated!".green()));
+
+        #[cfg(not(feature = "vectorized"))]
+        println!("{}", surround(&"Scalar mode activated!".yellow()));
+
+        #[cfg(feature = "float32")]
+        println!("{}", surround!(&"32-bit precision".cyan()));
+
+        println!("{}", surround!("Cache initialized".dark_magenta(), v("-".to_string()), v(cache_size.to_string())));
+        println!("{}", surround!(k("Available cores:"), v(available_cores.to_string())));
+        println!("{}", surround!(k("Cores used:"), v(cores_to_use.to_string())));
+        println!("{}", fset_output);
+        println!("{}", surround!(k("Reading file:"), v(dataset.display().to_string())));
+        println!("{}", b("│                                                                           │"));
+        println!("{}", output_dataset);
+
+        let separator_str = match separator {
+            '\t' => "TAB".to_string(),
+            ',' => "COMMA".to_string(),
+            _ => format!("'{}'", separator)
+        };
+
+        println!("{}", surround!(k("  Separator:"), v(separator_str.clone())));
+        println!("{}", surround!(k("  Header:"), if header { "yes".white() } else { "no".dark_grey() }));
+        println!("{}", surround!(k("  Variable columns:"), v(format!("{:?}", variables))));
+        println!("{}", surround!(k("  Target column:"), v(target.to_string())));
+
+        println!("{}", surround!(&b("")));
+        // Sezione Dataset
+        println!(
+            "{}",
+            surround!(
+                k("  Training rows:"),
+                v(training.len().to_string()),
+                format!("(range: {}-{})", range[0], range[1]).dark_grey()
+            )
+        );
+        println!(
+            "{}",
+            surround!(
+                k("  Validation rows:"),
+                v(validation.len().to_string()),
+                format!("(range: {}-{})", vrange[0], vrange[1]).dark_grey()
+            )
+        );
+
+        println!("{}", surround!(&b("")));
+
+        // Sezione Configurazione
+        println!("{}", surround!("Configuration".yellow().bold()));
+        println!("{}", surround!(k("  Seed used:"), v(seed.to_string())));
+        println!("{}", surround!(k("  Population size:"), v(population_size.to_string())));
+        println!("{}", surround!(k("  Generations:"), v(generations.to_string())));
+        println!("{}", surround!(k("  Log step:"), v(generation_logging_step.to_string())));
+        println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
+        println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
+
+        println!("{}", b("╰───────────────────────────────────────────────────────────────────────────╯"));
+        println!();
     }
 
     let mut notifier = EvolutionNotifier::new();

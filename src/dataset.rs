@@ -2,7 +2,10 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use anyhow::Context;
+use crossterm::style::Stylize;
+use crate::surround;
 use crate::types::Fprec;
+use crate::utils::{b, k, v};
 
 pub fn detect_separator(filename: &PathBuf) -> char {
     if let Some(ext) = filename.extension() {
@@ -22,7 +25,8 @@ pub fn read_data_file(
     has_header: bool,
     variable_cols: &[usize],
     target_col: usize
-) -> anyhow::Result<(Vec<Vec<Fprec>>, Option<Vec<String>>)> {
+) -> anyhow::Result<(Vec<Vec<Fprec>>, Option<Vec<String>>, String)> {
+    let mut output_string = surround!("Dataset Statistics".yellow().bold());
     let file = File::open(file_path)
         .with_context(|| format!("Unable to open file: {}", file_path.display()))?;
 
@@ -47,16 +51,18 @@ pub fn read_data_file(
                     .collect()
             );
 
-            println!("📊 Detected columns:");
+            output_string = format!("{}\n{}", output_string, surround!(k("  Detected columns:")));
             for (i, header) in headers.iter().enumerate() {
                 let marker = if variable_cols.contains(&i) {
-                    "📈 (variable)"
+                    " (variable)"
                 } else if i == target_col {
-                    "🎯 (target)"
+                    " (target)"
                 } else {
-                    "   (ignored)"
+                    " (ignored)"
                 };
-                println!("  [{}] {} {}", i, header.trim(), marker);
+                let index_str = format!("    [{}]", i);
+                let tmp = surround!(b(&index_str), v(header.to_string()), b(marker));
+                output_string = format!("{}\n{}", output_string, tmp);
             }
         }
     }
@@ -111,7 +117,8 @@ pub fn read_data_file(
         return Err(anyhow::anyhow!("File contains no valid data"));
     }
 
-    println!("📁 Loaded {} records with {} variables", data.len(), variable_cols.len());
+    let last_line =format!("Loaded {} records with {} variables", data.len(), variable_cols.len());
+    output_string = format!("{}\n{}", output_string, surround!(last_line.clone().green()));
 
-    Ok((data, variable_names))
+    Ok((data, variable_names, output_string))
 }

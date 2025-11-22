@@ -1,3 +1,4 @@
+use crossterm::style::{StyledContent, Stylize};
 use crate::types::Fprec;
 
 pub fn format_fitness_value(value: &Vec<Fprec>) -> String {
@@ -16,4 +17,36 @@ pub fn format_fitness_value(value: &Vec<Fprec>) -> String {
         .join(",");
 
     format!("[{}]", values)
+}
+
+pub fn b(s: &str) -> StyledContent<&str> { s.dark_grey() }
+pub fn k(s: &str) -> StyledContent<&str> { s.blue().bold() }
+pub fn v(s: String) -> StyledContent<String> { s.white() }
+
+#[macro_export] macro_rules! surround {
+    ( $($item:expr),* $(,)? ) => {{
+        use crossterm::style::Stylize;
+        use std::fmt::Write;
+        use std::cmp::max;
+
+        let width = 73;
+        let mut visible_len = 0;
+        let mut buffer = String::new();
+
+        let _ = write!(buffer, "{}", "│  ".dark_grey());
+
+        $(
+            {
+                visible_len += $item.content().len()+1;
+                let _ = write!(buffer, "{} ", $item);
+            }
+        )*
+
+        let padding_len = max(0, width - visible_len);
+        let ending = format!("{}│", " ".repeat(padding_len));
+
+        let _ = write!(buffer, "{}", ending.dark_grey());
+
+        buffer
+    }};
 }
