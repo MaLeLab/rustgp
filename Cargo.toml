@@ -32,3 +32,6 @@ debug = true
 [[bin]]
 name = "rustgp"
 path = "src/main.rs"
+
+[build]
+rustflags = ["-C", "target-cpu=native"]
