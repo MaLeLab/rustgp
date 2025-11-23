@@ -67,7 +67,7 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: 
     new_node
 }
 
-pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node) -> (Node, Node) {
+pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize) -> (Node, Node) {
     let original_first = first.clone();
     let original_second = second.clone();
 
@@ -80,11 +80,11 @@ pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node) -> (No
         let x = rng.random_range(1..first_count);
         let y = rng.random_range(1..second_count);
         swap_nodes(first, x, second, y);
-        if first.depth() <15 && second.depth() <15 {
+        if first.depth() <max_depth && second.depth() <max_depth {
             break;
         }
     }
-    if first.depth() >= 15 || second.depth() >= 15 {
+    if first.depth() >= max_depth || second.depth() >= max_depth {
         return (original_first, original_second);
     }
 

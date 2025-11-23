@@ -172,7 +172,7 @@ pub fn evolve(
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
                 let (mut first_offspring, mut second_offspring) =
-                    crossover(&mut rng, &mut first, &mut second);
+                    crossover(&mut rng, &mut first, &mut second, params.max_depth_after_crossover);
                 if is_new(&first_offspring, &mut seen_hashes) {
                     if params.simplify {
                         first_offspring = simplify_individual(&first_offspring);

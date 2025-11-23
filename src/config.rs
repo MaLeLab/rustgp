@@ -20,6 +20,7 @@ impl Defaults {
     pub const NO_PROGRESS: bool = false;
     pub const PSTDOUT: bool = false;
     pub const AGE: i16 = -1;
+    pub const MAX_DEPTH_AFTER_CROSSOVER: usize = 15;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -46,7 +47,8 @@ pub struct Config {
     pub csv_output: Option<PathBuf>,
     pub csv_metrics: Option<Vec<String>>,
     pub simplify: Option<bool>,
-    pub age_limit: Option<i16>
+    pub age_limit: Option<i16>,
+    pub max_depth_after_crossover: Option<usize>,
 }
 
 impl Default for Config {
@@ -75,6 +77,7 @@ impl Default for Config {
             csv_metrics: None,
             simplify: None,
             age_limit: Some(Defaults::AGE),
+            max_depth_after_crossover: Some(Defaults::MAX_DEPTH_AFTER_CROSSOVER),
         }
     }
 }
@@ -96,6 +99,7 @@ pub struct EvolutionParams {
     pub simplify: bool,
     pub age_limit: i16,
     pub generation_logging_step: usize,
+    pub max_depth_after_crossover: usize,
 }
 
 

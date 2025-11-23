@@ -117,7 +117,7 @@ pub fn read_data_file(
         return Err(anyhow::anyhow!("File contains no valid data"));
     }
 
-    let last_line =format!("Loaded {} records with {} variables", data.len(), variable_cols.len());
+    let last_line =format!("  Loaded {} records with {} variables", data.len(), variable_cols.len());
     output_string = format!("{}\n{}", output_string, surround!(last_line.clone().green()));
 
     Ok((data, variable_names, output_string))

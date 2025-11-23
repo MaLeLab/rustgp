@@ -1,7 +1,9 @@
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use crate::ui::observer::{EvolutionEvent, EvolutionObserver};
 use std::sync::{Arc, Mutex};
-use crate::utils::format_fitness_value;
+use crossterm::style::Stylize;
+use crate::surround;
+use crate::utils::{b, format_fitness_value, k, v};
 
 pub struct ProgressBarObserver {
     no_progress: bool,
@@ -92,7 +94,7 @@ impl EvolutionObserver for ProgressBarObserver {
                 let pb = ProgressBar::new(total_size as u64);
                 pb.set_draw_target(self.create_draw_target());
                 if let Ok(style) = ProgressStyle::with_template(
-                    "🔬 Creating population: [{bar:30.cyan/blue}] {pos}/{len} individuals ({eta})",
+                    "Creating population: [{bar:30.cyan/blue}] {pos}/{len} individuals ({eta})",
                 ) {
                     pb.set_style(style.progress_chars("█▉▊▋▌▍▎▏ "));
                 }
@@ -107,19 +109,21 @@ impl EvolutionObserver for ProgressBarObserver {
                 if let Some(pb) = self.init_pb.lock().unwrap().as_ref() {
                     pb.finish_and_clear();
                 }
-                println!("✅ Initial population created and evaluated!");
-                println!("🌈 Initial diversity: {:.1}%", diversity);
-                println!("⏱️ Initialization time: {:.2}s", elapsed.as_secs_f64());
+                println!("{}", b("╭─── Initial population ────────────────────────────────────────────────────╮"));
+                println!("{}",surround!("Initial population created and evaluated!".green()));
+                println!("{}",surround!(k("  Initial diversity:"), v(format!("{:.1}%", diversity))));
+                println!("{}",surround!(k("  Initialization time:"), v(format!("{:.2}s", elapsed.as_secs_f64()))));
+                println!("{}", b("╰───────────────────────────────────────────────────────────────────────────╯"));
             }
             EvolutionEvent::GenerationStart { generation: _, total_generations } => {
                 let pb = ProgressBar::new(total_generations as u64);
                 pb.set_draw_target(self.create_draw_target());
                 if let Ok(style) = ProgressStyle::with_template(
-                    "🧬 Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Time: {elapsed_precise}",
+                    "Gen: {pos:>3}/{len} [{bar:35.green/red}] Best: {msg} | Time: {elapsed_precise}",
                 ) {
                     pb.set_style(style.progress_chars("██▇▆▅▄▃▂  "));
                 }
-                println!("\n🚀 === EVOLUTION START ===");
+                println!("\n{}","=== EVOLUTION START ===".green().bold());
                 *self.evolution_pb.lock().unwrap() = Some(pb);
             }
             EvolutionEvent::GenerationComplete {
@@ -154,18 +158,22 @@ impl EvolutionObserver for ProgressBarObserver {
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.finish_with_message("Evolution completed!");
                 }
-                println!("\n🎯 === FINAL RESULTS ===");
-                println!(
-                    "⏱️  Total time: {}h {}m {:.2}s",
-                    total_elapsed.as_secs() / 3600,
-                    (total_elapsed.as_secs() % 3600) / 60,
-                    total_elapsed.as_secs_f64() % 60.0
-                );
-                println!("🏆 Best fitness: {}", format_fitness_value(&final_fitness));
-                println!("🏆 Best validation: {}", final_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" "));
-                println!("🌈 Final diversity: {:.1}%", final_diversity);
-                println!("🧮 Best individual   (original): {}", best_individual);
-                println!("🧮 Best individual (simplified): {}", best_individual_simp);
+                println!("\n\n{}", b("╭─── Final results ─────────────────────────────────────────────────────────╮"));
+                println!("{}", surround!(
+                    k("  Total time:"),
+                    v(format!("{}h {}m {:.2}s",
+                        total_elapsed.as_secs() / 3600,
+                        (total_elapsed.as_secs() % 3600) / 60,
+                        total_elapsed.as_secs_f64() % 60.0
+                    ))
+                ));
+                println!("{}",surround!(k("  Best fitness:"), v(format_fitness_value(&final_fitness))));
+                let final_valid = final_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
+                println!("{}",surround!(k("  Best validation:"), v(final_valid.clone())));
+                println!("{}",surround!(k("  Final diversity:"), v(format!("{:.1}%", final_diversity))));
+                println!("{}", b("╰───────────────────────────────────────────────────────────────────────────╯"));
+                println!("{} {}",k("  Best individual   (original):"), v(best_individual));
+                println!("{} {}",k("  Best individual (simplified):"), v(best_individual_simp));
             }
         }
     }

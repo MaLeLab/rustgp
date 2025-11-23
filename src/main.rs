@@ -84,6 +84,8 @@ struct Args {
     simplify: bool,
     #[arg(long, help = "Set maximum age for individuals (default: -1, disabled")]
     age_limit: Option<i16>,
+    #[arg(long, help = "Set maximum acceptable depth after crossover (default: 15)")]
+    max_depth: Option<usize>,
 }
 
 
@@ -123,6 +125,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         csv_metrics: args.csv_metrics.or(config.csv_metrics),
         simplify: Some(args.simplify || config.simplify.unwrap_or(false)),
         age_limit: args.age_limit.or(config.age_limit),
+        max_depth_after_crossover: args.max_depth.or(config.max_depth_after_crossover),
     })
 
 }
@@ -168,6 +171,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let no_progress = final_config.no_progress.unwrap_or(Defaults::NO_PROGRESS);
     let pstdout = final_config.pstdout.unwrap_or(Defaults::PSTDOUT);
     let age_limit = final_config.age_limit.unwrap_or(Defaults::AGE);
+    let max_depth_after_crossover = final_config.max_depth_after_crossover.unwrap_or(Defaults::MAX_DEPTH_AFTER_CROSSOVER);
 
     initialize_cache(cache_size)?;
 
@@ -303,6 +307,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Seed used:"), v(seed.to_string())));
         println!("{}", surround!(k("  Population size:"), v(population_size.to_string())));
         println!("{}", surround!(k("  Generations:"), v(generations.to_string())));
+        println!("{}", surround!(k("  Max depth after crossover:"), v(max_depth_after_crossover.to_string())));
         println!("{}", surround!(k("  Log step:"), v(generation_logging_step.to_string())));
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
@@ -371,6 +376,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         simplify,
         age_limit,
         generation_logging_step,
+        max_depth_after_crossover,
     };
 
     let result = evolve(evolution_params, &mut rng);

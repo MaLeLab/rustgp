@@ -126,32 +126,33 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 
 ### Parameter Reference
 
-| Parameter | Short | Description | Default       |
-| --- | --- | --- |---------------|
-| `--config` | `-C` | Path to TOML configuration file | None          |
-| `--dataset` | `-d` | Path to the dataset file (CSV/TSV) | Required      |
+| Parameter     | Short | Description                                          | Default       |
+|---------------| --- |------------------------------------------------------|---------------|
+| `--config`    | `-C` | Path to TOML configuration file                      | None          |
+| `--dataset`   | `-d` | Path to the dataset file (CSV/TSV)                   | Required      |
 | `--variables` | `-v` | Column indices for input variables (comma-separated) | Required      |
-| `--target` | `-t` | Column index for target variable | Required      |
-| `--header` | `-H` | Dataset has header row | false         |
-| `--separator` | `-s` | Field separator character | Auto-detected |
-| `--pop` | `-p` | Population size | 500           |
-| `--generations` | `-g` | Number of generations | 200           |
-| `--cores` | `-c` | Number of CPU cores to use | All available |
-| `--seed` |  | Random seed for reproducibility | Random        |
-| `--range` | `-r` | Training data range (start:end) | All data      |
-| `--validation` | `-w` | Validation data range (start:end) | All data      |
-| `--fset` | `-f` | Custom function set (comma-separated) | All functions |
-| `--fitness` |  | Fitness function type | ac_length     |
-| `--cache-size` |  | LRU cache size for expression evaluation | 100000        |
-| `--output-type` |  | Output mode: progress, tui, empty | progress      |
-| `--pstdout` |  | Show progress bar on stdout | false         |
-| `--no-progress` |  | Disable progress bar | false         |
-| `--csv-output` |  | CSV file path for logging evolution metrics | None          |
-| `--csv-metrics` |  | Comma-separated list of metrics to log | All metrics   |
-| `--simplify` |  | Enable expression simplification during evolution | false         |
-| `--val-metrics` |  | Multiple validation metrics (comma-separated) | None          |
-| `--age-limit` |  | Maximum age for individuals before removal | -1 (disabled) |
-| `--generation-logging-step` | | Tells how often to log generation info | 1 |
+| `--target`    | `-t` | Column index for target variable                     | Required      |
+| `--header`    | `-H` | Dataset has header row                               | false         |
+| `--separator` | `-s` | Field separator character                            | Auto-detected |
+| `--pop`       | `-p` | Population size                                      | 500           |
+| `--generations` | `-g` | Number of generations                                | 200           |
+| `--cores`     | `-c` | Number of CPU cores to use                           | All available |
+| `--seed`      |  | Random seed for reproducibility                      | Random        |
+| `--range`     | `-r` | Training data range (start:end)                      | All data      |
+| `--validation` | `-w` | Validation data range (start:end)                    | All data      |
+| `--fset`      | `-f` | Custom function set (comma-separated)                | All functions |
+| `--fitness`   |  | Fitness function type                                | ac_length     |
+| `--cache-size` |  | LRU cache size for expression evaluation             | 100000        |
+| `--output-type` |  | Output mode: progress, tui, empty                    | progress      |
+| `--pstdout`   |  | Show progress bar on stdout                          | false         |
+| `--no-progress` |  | Disable progress bar                                 | false         |
+| `--csv-output` |  | CSV file path for logging evolution metrics          | None          |
+| `--csv-metrics` |  | Comma-separated list of metrics to log               | All metrics   |
+| `--simplify`  |  | Enable expression simplification during evolution    | false         |
+| `--val-metrics` |  | Multiple validation metrics (comma-separated)        | None          |
+| `--age-limit` |  | Maximum age for individuals before removal           | -1 (disabled) |
+| `--generation-logging-step` | | Tells how often to log generation info               | 1             |
+| `--max-depth` | | Maximum acceptable depth after crossover             | 15            |
 
 
 ### Fitness Function Options
