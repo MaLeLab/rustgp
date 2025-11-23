@@ -77,43 +77,43 @@ impl Node {
         calc_depth(self, 0)
     }
 
-    /// Clone a subtree specified by node number
-    pub fn clone_subtree(&self, node_number: usize) -> Option<NodeBox> {
-        if node_number == 0 {
-            return Some(Box::new(self.clone()));
-        }
-        match self {
-            Node::Constant(_) => Some(Box::new(self.clone())),
-            Node::Variable(_, _) => Some(Box::new(self.clone())),
-            Node::Sum(left, right) |
-            Node::Sub(left, right) |
-            Node::Mul(left, right) |
-            Node::Div(left, right) |
-            Node::Min(left, right) |
-            Node::Max(left, right) |
-            Node::Pow(left, right) => {
-                let left_count = count_nodes(&left);
-                if node_number <= left_count {
-                    left.clone_subtree(node_number - 1)
-                } else {
-                    right.clone_subtree(node_number - left_count - 1)
-                }
-            },
-            Node::Cos(node) |
-            Node::Sin(node) |
-            Node::Exp(node) |
-            Node::Log(node) |
-            Node::Sqrt(node) |
-            Node::Abs(node) |
-            Node::ReLU(node) |
-            Node::Tanh(node) |
-            Node::Sigmoid(node) |
-            Node::Square(node) |
-            Node::Cube(node) => {
-                node.clone_subtree(node_number - 1)
-            }
-        }
-    }
+    // /// Clone a subtree specified by node number
+    // pub fn clone_subtree(&self, node_number: usize) -> Option<NodeBox> {
+    //     if node_number == 0 {
+    //         return Some(Box::new(self.clone()));
+    //     }
+    //     match self {
+    //         Node::Constant(_) => Some(Box::new(self.clone())),
+    //         Node::Variable(_, _) => Some(Box::new(self.clone())),
+    //         Node::Sum(left, right) |
+    //         Node::Sub(left, right) |
+    //         Node::Mul(left, right) |
+    //         Node::Div(left, right) |
+    //         Node::Min(left, right) |
+    //         Node::Max(left, right) |
+    //         Node::Pow(left, right) => {
+    //             let left_count = count_nodes(&left);
+    //             if node_number <= left_count {
+    //                 left.clone_subtree(node_number - 1)
+    //             } else {
+    //                 right.clone_subtree(node_number - left_count - 1)
+    //             }
+    //         },
+    //         Node::Cos(node) |
+    //         Node::Sin(node) |
+    //         Node::Exp(node) |
+    //         Node::Log(node) |
+    //         Node::Sqrt(node) |
+    //         Node::Abs(node) |
+    //         Node::ReLU(node) |
+    //         Node::Tanh(node) |
+    //         Node::Sigmoid(node) |
+    //         Node::Square(node) |
+    //         Node::Cube(node) => {
+    //             node.clone_subtree(node_number - 1)
+    //         }
+    //     }
+    // }
 
     /// Insert a subtree at the specified position
     pub fn insert_subtree(&mut self, node_number: usize, child: NodeBox) {

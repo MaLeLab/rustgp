@@ -12,7 +12,6 @@ mod utils;
 mod logger;
 mod config;
 
-use std::cmp::max;
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
 use operations::{Variables};
@@ -29,7 +28,6 @@ use types::Fprec;
 use ui::*;
 use logger::CsvLogger;
 use crate::config::{Config, Defaults, EvolutionParams};
-use crossterm::style::Stylize;
 use crate::utils::{b, k, v};
 
 #[derive(Parser)]

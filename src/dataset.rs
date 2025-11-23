@@ -2,7 +2,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use anyhow::Context;
-use crossterm::style::Stylize;
 use crate::surround;
 use crate::types::Fprec;
 use crate::utils::{b, k, v};
