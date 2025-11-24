@@ -2,7 +2,7 @@ use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use crate::ui::observer::{EvolutionEvent, EvolutionObserver};
 use std::sync::{Arc, Mutex};
 use crossterm::style::Stylize;
-use crate::{menu_footer, menu_header, surround};
+use crate::{footer, header, surround};
 use crate::utils::{b, format_fitness_value, k, v};
 
 pub struct ProgressBarObserver {
@@ -109,11 +109,11 @@ impl EvolutionObserver for ProgressBarObserver {
                 if let Some(pb) = self.init_pb.lock().unwrap().as_ref() {
                     pb.finish_and_clear();
                 }
-                println!("{}", b(&menu_header!("Initial population")));
+                println!("{}", b(&header!("Initial population")));
                 println!("{}",surround!("Initial population created and evaluated!".green()));
                 println!("{}",surround!(k("  Initial diversity:"), v(format!("{:.1}%", diversity))));
                 println!("{}",surround!(k("  Initialization time:"), v(format!("{:.2}s", elapsed.as_secs_f64()))));
-                println!("{}", b(&menu_footer!()));
+                println!("{}", b(&footer!()));
             }
             EvolutionEvent::GenerationStart { generation: _, total_generations } => {
                 let pb = ProgressBar::new(total_generations as u64);
@@ -158,7 +158,7 @@ impl EvolutionObserver for ProgressBarObserver {
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.finish_with_message("Evolution completed!");
                 }
-                println!("\n\n{}", b(&menu_header!("Final results")));
+                println!("\n\n{}", b(&header!("Final results")));
                 println!("{}", surround!(
                     k("  Total time:"),
                     v(format!("{}h {}m {:.2}s",
@@ -171,7 +171,7 @@ impl EvolutionObserver for ProgressBarObserver {
                 let final_valid = final_validation.iter().map(|v| format_fitness_value(v)).collect::<Vec<_>>().join(" ");
                 println!("{}",surround!(k("  Best validation:"), v(final_valid.clone())));
                 println!("{}",surround!(k("  Final diversity:"), v(format!("{:.1}%", final_diversity))));
-                println!("{}", b(&menu_footer!()));
+                println!("{}", b(&footer!()));
                 println!("{} {}",k("  Best individual   (original):"), v(best_individual));
                 println!("{} {}",k("  Best individual (simplified):"), v(best_individual_simp));
             }

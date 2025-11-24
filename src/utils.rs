@@ -34,13 +34,27 @@ pub const TERM_WIDTH: usize = 80;
         let width = $crate::utils::TERM_WIDTH - 3;
         let mut visible_len = 0;
         let mut buffer = String::new();
+        let mut truncated = false;
 
         let _ = write!(buffer, "{}", "│  ".dark_grey());
 
         $(
-            {
-                visible_len += $item.content().len()+1;
-                let _ = write!(buffer, "{} ", $item);
+            if !truncated {
+                let item_len = $item.content().len() + 1;
+                if visible_len + item_len > width {
+                    if item_len > 6 {
+                        let shorted = $item.content().chars().take(width - visible_len - 7).collect::<String>();
+                        let _ = write!(buffer, "{}", shorted);
+                        visible_len += shorted.len();
+                    }
+
+                    let _ = write!(buffer, "{}", "[...]");
+                    visible_len += 5;
+                    truncated = true;
+                } else {
+                    visible_len += item_len;
+                    let _ = write!(buffer, "{} ", $item);
+                }
             }
         )*
 
@@ -53,7 +67,7 @@ pub const TERM_WIDTH: usize = 80;
     }};
 }
 
-#[macro_export] macro_rules! menu_header {
+#[macro_export] macro_rules! header {
     ( $title:expr ) => {{
         use std::cmp::max;
         let title_len = $title.len();
@@ -62,7 +76,7 @@ pub const TERM_WIDTH: usize = 80;
         format!("╭─── {} {}╮", $title, "─".repeat(padding))
     }};
 }
-#[macro_export] macro_rules! menu_footer {
+#[macro_export] macro_rules! footer {
     () => {
         format!("╰─{}╯","─".repeat($crate::utils::TERM_WIDTH-2))
     };

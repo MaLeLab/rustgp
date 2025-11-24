@@ -182,12 +182,12 @@ pub fn count_nodes(node: &Node) -> usize {
 }
 
 /// Return a reference to the node at the specified index
-fn node_at(node: &Node, index: usize) -> Option<&Node> {
+fn node_at(node: &mut Node, index: usize) -> Option<&mut Node> {
     if index <= 0 {
         return Some(node);
     }
     match node {
-        Node::Constant(_) | Node::Variable(_, _) => { return None; },
+        Node::Constant(_) | Node::Variable(_, _) => None,
         Node::Sum(left, right) |
         Node::Sub(left, right) |
         Node::Mul(left, right) |
@@ -207,7 +207,12 @@ fn node_at(node: &Node, index: usize) -> Option<&Node> {
         Node::Exp(child) |
         Node::Log(child) |
         Node::Sqrt(child) |
-        Node::Abs(child) | Node::ReLU(child) | Node::Tanh(child) | Node::Sigmoid(child) | Node::Square(child) | Node::Cube(child) => {
+        Node::Abs(child) |
+        Node::ReLU(child) |
+        Node::Tanh(child) |
+        Node::Sigmoid(child) |
+        Node::Square(child) |
+        Node::Cube(child) => {
             node_at(child, index - 1)
         }
     }
@@ -215,10 +220,12 @@ fn node_at(node: &Node, index: usize) -> Option<&Node> {
 
 /// Swap two nodes between different trees
 pub fn swap_nodes(first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
-    let first_swap = node_at(&first, n_first).unwrap().clone();
-    let second_swap = node_at(second, n_second).unwrap().clone();
-    first.insert_subtree(n_first, Box::new(second_swap));
-    second.insert_subtree(n_second, Box::new(first_swap));
+    let node1 = node_at(first, n_first);
+    let node2 = node_at(second, n_second);
+
+    if let (Some(n1), Some(n2)) = (node1, node2) {
+        std::mem::swap(n1, n2);
+    }
 }
 
 /// Recursively calculate tree depth
