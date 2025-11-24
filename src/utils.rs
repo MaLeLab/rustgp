@@ -23,13 +23,15 @@ pub fn b(s: &str) -> StyledContent<&str> { s.dark_grey() }
 pub fn k(s: &str) -> StyledContent<&str> { s.blue().bold() }
 pub fn v(s: String) -> StyledContent<String> { s.white() }
 
+pub const TERM_WIDTH: usize = 80;
+
 #[macro_export] macro_rules! surround {
     ( $($item:expr),* $(,)? ) => {{
         use crossterm::style::Stylize;
         use std::fmt::Write;
         use std::cmp::max;
 
-        let width = 77;
+        let width = $crate::utils::TERM_WIDTH - 3;
         let mut visible_len = 0;
         let mut buffer = String::new();
 
@@ -49,4 +51,19 @@ pub fn v(s: String) -> StyledContent<String> { s.white() }
 
         buffer
     }};
+}
+
+#[macro_export] macro_rules! menu_header {
+    ( $title:expr ) => {{
+        use std::cmp::max;
+        let title_len = $title.len();
+        let width = $crate::utils::TERM_WIDTH - 6;
+        let padding = max(0, width - title_len) as usize;
+        format!("╭─── {} {}╮", $title, "─".repeat(padding))
+    }};
+}
+#[macro_export] macro_rules! menu_footer {
+    () => {
+        format!("╰─{}╯","─".repeat($crate::utils::TERM_WIDTH-2))
+    };
 }

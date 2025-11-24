@@ -256,7 +256,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if output_type != "tui" && output_type != "empty" {
 
-        println!("{}", b("╭─── rustgp - symbolic regression made in rust ─────────────────────────────╮"));
+        println!("{}", b(&menu_header!("rustgp - symbolic regression made in rust")));
         println!("{}", surround!(&b("")));
 
         #[cfg(feature = "vectorized")]
@@ -273,7 +273,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("Cores used:"), v(cores_to_use.to_string())));
         println!("{}", fset_output);
         println!("{}", surround!(k("Reading file:"), v(dataset.display().to_string())));
-        println!("{}", b("│                                                                           │"));
+        println!("{}", surround!(&b("")));
         println!("{}", output_dataset);
 
         let separator_str = match separator {
@@ -321,7 +321,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
 
-        println!("{}", b("╰───────────────────────────────────────────────────────────────────────────╯"));
+        println!("{}", b(&menu_footer!()));
         println!();
     }
 
