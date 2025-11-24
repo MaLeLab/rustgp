@@ -29,7 +29,7 @@ pub fn v(s: String) -> StyledContent<String> { s.white() }
         use std::fmt::Write;
         use std::cmp::max;
 
-        let width = 73;
+        let width = 77;
         let mut visible_len = 0;
         let mut buffer = String::new();
 

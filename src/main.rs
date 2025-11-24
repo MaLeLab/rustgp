@@ -82,7 +82,11 @@ struct Args {
     simplify: bool,
     #[arg(long, help = "Set maximum age for individuals (default: -1, disabled")]
     age_limit: Option<i16>,
-    #[arg(long, help = "Set maximum acceptable depth after crossover (default: 15)")]
+    #[arg(long, help = "Set minimum initial depth (default: 2)")]
+    init_min_depth: Option<usize>,
+    #[arg(long, help = "Set maximum initial depth (default: 5)")]
+    init_max_depth: Option<usize>,
+    #[arg(long, help = "Set maximum acceptable depth (default: 15)")]
     max_depth: Option<usize>,
 }
 
@@ -123,7 +127,9 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         csv_metrics: args.csv_metrics.or(config.csv_metrics),
         simplify: Some(args.simplify || config.simplify.unwrap_or(false)),
         age_limit: args.age_limit.or(config.age_limit),
-        max_depth_after_crossover: args.max_depth.or(config.max_depth_after_crossover),
+        init_min_depth: args.init_min_depth.or(config.init_min_depth),
+        init_max_depth: args.init_max_depth.or(config.init_max_depth),
+        max_depth: args.max_depth.or(config.max_depth),
     })
 
 }
@@ -169,7 +175,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let no_progress = final_config.no_progress.unwrap_or(Defaults::NO_PROGRESS);
     let pstdout = final_config.pstdout.unwrap_or(Defaults::PSTDOUT);
     let age_limit = final_config.age_limit.unwrap_or(Defaults::AGE);
-    let max_depth_after_crossover = final_config.max_depth_after_crossover.unwrap_or(Defaults::MAX_DEPTH_AFTER_CROSSOVER);
+    let init_min_depth = final_config.init_min_depth.unwrap_or(Defaults::INIT_MIN_DEPTH);
+    let init_max_depth = final_config.init_max_depth.unwrap_or(Defaults::INIT_MAX_DEPTH);
+    let max_depth = final_config.max_depth.unwrap_or(Defaults::MAX_DEPTH);
 
     initialize_cache(cache_size)?;
 
@@ -276,7 +284,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         println!("{}", surround!(k("  Separator:"), v(separator_str.clone())));
         println!("{}", surround!(k("  Header:"), if header { "yes".white() } else { "no".dark_grey() }));
-        println!("{}", surround!(k("  Variable columns:"), v(format!("{:?}", variables))));
+        //println!("{}", surround!(k("  Variable columns:"), v(format!("{:?}", variables))));
+        println!("{}", surround!(k("  Variable columns:"), v(variables.len().to_string())));
         println!("{}", surround!(k("  Target column:"), v(target.to_string())));
 
         println!("{}", surround!(&b("")));
@@ -305,7 +314,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Seed used:"), v(seed.to_string())));
         println!("{}", surround!(k("  Population size:"), v(population_size.to_string())));
         println!("{}", surround!(k("  Generations:"), v(generations.to_string())));
-        println!("{}", surround!(k("  Max depth after crossover:"), v(max_depth_after_crossover.to_string())));
+        println!("{}", surround!(k("  Initial min depth:"), v(init_min_depth.to_string())));
+        println!("{}", surround!(k("  Initial max depth:"), v(init_max_depth.to_string())));
+        println!("{}", surround!(k("  Max depth:"), v(max_depth.to_string())));
         println!("{}", surround!(k("  Log step:"), v(generation_logging_step.to_string())));
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
@@ -374,7 +385,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         simplify,
         age_limit,
         generation_logging_step,
-        max_depth_after_crossover,
+        init_min_depth,
+        init_max_depth,
+        max_depth,
     };
 
     let result = evolve(evolution_params, &mut rng);

@@ -59,7 +59,7 @@ pub fn evolve(
         let mut candidates: Vec<Node> = Vec::with_capacity(params.population_size);
         let mut tobe: Vec<Individual> = Vec::new();
         for _ in 0..params.population_size {
-            let individual = ramped_half_and_half(&mut rng, 2, 5, &params.variables, params.fset.as_deref());
+            let individual = ramped_half_and_half(&mut rng, params.init_min_depth, params.init_max_depth, &params.variables, params.fset.as_deref());
             candidates.push(individual);
         }
         for candidate in candidates {
@@ -172,7 +172,7 @@ pub fn evolve(
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
                 let (mut first_offspring, mut second_offspring) =
-                    crossover(&mut rng, &mut first, &mut second, params.max_depth_after_crossover);
+                    crossover(&mut rng, &mut first, &mut second, params.max_depth);
                 if is_new(&first_offspring, &mut seen_hashes) {
                     if params.simplify {
                         first_offspring = simplify_individual(&first_offspring);
@@ -196,7 +196,7 @@ pub fn evolve(
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, params.population_size);
                 let mut individual = population[selected].tree.clone();
-                individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref());
+                individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref(), params.max_depth);
                 if is_new(&individual, &mut seen_hashes) {
                     new_population.push(Individual {
                         tree: individual,
@@ -205,7 +205,7 @@ pub fn evolve(
                     });
                 }
             } else {
-                let individual = ramped_half_and_half(&mut rng, 2, 5, &params.variables, params.fset.as_deref());
+                let individual = ramped_half_and_half(&mut rng, params.init_min_depth, params.init_max_depth, &params.variables, params.fset.as_deref());
                 new_population.push(Individual {
                     tree: individual,
                     fitness: None,

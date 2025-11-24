@@ -152,7 +152,9 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--val-metrics` |  | Multiple validation metrics (comma-separated)        | None          |
 | `--age-limit` |  | Maximum age for individuals before removal           | -1 (disabled) |
 | `--generation-logging-step` | | Tells how often to log generation info               | 1             |
-| `--max-depth` | | Maximum acceptable depth after crossover             | 15            |
+| `--init-min-depth` | | Minimum initial depth            | 2            |
+| `--init-max-depth` | | Maximum initial depth             | 5            |
+| `--max-depth` | | Maximum acceptable depth             | 15            |
 
 
 ### Fitness Function Options

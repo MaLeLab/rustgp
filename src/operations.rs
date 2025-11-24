@@ -46,7 +46,9 @@ fn full(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables, fse
     }
     create_node_from_type(n, children)
 }
-pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max:usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
+
+pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
+    // Choose a depth between min and max (inclusive)
     let d = rng.random_range(min..=max);
     if rng.random_bool(0.5) {
         grow(rng,1, d, variables, fset)
@@ -55,39 +57,40 @@ pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max:usize, variables
     }
 }
 
-pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>) -> Node{
-    let spawned = grow(rng, 1, 3, variables, fset);
+pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize) -> Node {
     let node_count = count_nodes(node);
-    if node_count < 2 {
-        return spawned;       
+    for _ in 0..3 {
+        let spawned = grow(rng, 1, 3, variables, fset);
+        if node_count < 2 {
+            return spawned;
+        }
+        let d = rng.random_range(1..node_count);
+        let mut new_node = node.clone();
+        new_node.insert_subtree(d, NodeBox::from(spawned));
+        if new_node.depth() <= max_depth {
+            return new_node;
+        }
     }
-    let d = rng.random_range(1..node_count);
-    let mut new_node = node.clone();
-    new_node.insert_subtree(d, NodeBox::from(spawned));
-    new_node
+    node.clone()
 }
 
 pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize) -> (Node, Node) {
-    let original_first = first.clone();
-    let original_second = second.clone();
+    let first_count = count_nodes(first);
+    let second_count = count_nodes(second);
+    if first_count < 2 || second_count < 2 {
+        return (first.clone(), second.clone());
+    }
 
     for _ in 0..3 {
-        let first_count = count_nodes(first);
-        let second_count = count_nodes(second);
-        if first_count < 2 || second_count < 2 {
-            return (first.clone(), second.clone());
-        }
         let x = rng.random_range(1..first_count);
         let y = rng.random_range(1..second_count);
-        swap_nodes(first, x, second, y);
-        if first.depth() <max_depth && second.depth() <max_depth {
-            break;
+        let mut new_first = first.clone();
+        let mut new_second = second.clone();
+        swap_nodes(&mut new_first, x, &mut new_second, y);
+        if new_first.depth() <= max_depth && new_second.depth() <= max_depth {
+            return (new_first, new_second);
         }
     }
-    if first.depth() >= max_depth || second.depth() >= max_depth {
-        return (original_first, original_second);
-    }
-
     (first.clone(), second.clone())
 }
 
