@@ -183,15 +183,17 @@ pub fn count_nodes(node: &Node) -> usize {
 }
 
 /// For each depth of the tree, store the list of node indices (computed globally in pre-order) at that depth, return the total number of nodes
-pub fn nodes_by_depth(node: &Node) -> (usize, std::collections::HashMap<usize, Vec<usize>>) {
-    let mut nodes_at_depth: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+pub fn nodes_by_depth(node: &Node, nodes_at_depth: &mut Vec<Vec<usize>>) -> usize {
     let mut current_index: usize = 0;
-    let node_count = nodes_by_depth_recursive_step(node, 0, &mut nodes_at_depth, &mut current_index);
-    (node_count, nodes_at_depth)
+    let node_count = nodes_by_depth_recursive_step(node, 0, nodes_at_depth, &mut current_index);
+    node_count
 }
 
-fn nodes_by_depth_recursive_step(node: &Node, depth: usize, nodes_at_depth: &mut std::collections::HashMap<usize, Vec<usize>>, current_index: &mut usize) -> usize {
-    nodes_at_depth.entry(depth).or_insert(Vec::new()).push(*current_index);
+fn nodes_by_depth_recursive_step(node: &Node, depth: usize, nodes_at_depth: &mut Vec<Vec<usize>>, current_index: &mut usize) -> usize {
+    if nodes_at_depth.len() <= depth {
+        nodes_at_depth.push(Vec::new());
+    }
+    nodes_at_depth[depth].push(*current_index);
     *current_index += 1;
     let result = match node {
         Node::Constant(_) | Node::Variable(_, _) => 1,
@@ -222,11 +224,8 @@ fn nodes_by_depth_recursive_step(node: &Node, depth: usize, nodes_at_depth: &mut
 }
 
 /// Randomly sample a depth in a uniform way from the tree and then return the global index (pre-order) of a node at that depth in a random uniform way
-pub fn random_node_at_random_depth(rng: &mut impl Rng, nodes_at_depth: &std::collections::HashMap<usize, Vec<usize>>) -> usize {
-    let mut depths: Vec<usize> = nodes_at_depth.keys().cloned().collect();
-    depths.sort();
-    let random_depth = depths[rng.random_range(0..depths.len())];
-    let nodes_at_chosen_depth = &nodes_at_depth[&random_depth];
+pub fn random_node_at_random_depth(rng: &mut impl Rng, nodes_at_depth: &[Vec<usize>]) -> usize {
+    let nodes_at_chosen_depth = &nodes_at_depth[rng.random_range(0..nodes_at_depth.len())];
     let selected_index = nodes_at_chosen_depth[rng.random_range(0..nodes_at_chosen_depth.len())];
     selected_index
 }

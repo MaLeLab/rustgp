@@ -58,12 +58,11 @@ pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variable
 
 pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize, uniform_depth_node_sampling: bool) -> Node {
     let node_count;
-    let nodes_at_depth: std::collections::HashMap<usize, Vec<usize>>;
+    let mut nodes_at_depth = Vec::with_capacity(max_depth);
     if uniform_depth_node_sampling {
-        (node_count, nodes_at_depth) = nodes_by_depth(node);
+        node_count = nodes_by_depth(node, &mut nodes_at_depth);
     } else {
         node_count = count_nodes(node);
-        nodes_at_depth = std::collections::HashMap::new();
     }
     for _ in 0..3 {
         let d;
@@ -88,16 +87,14 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: 
 pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize, uniform_depth_node_sampling: bool) -> (Node, Node) {
     let first_count;
     let second_count;
-    let nodes_at_depth_first: std::collections::HashMap<usize, Vec<usize>>;
-    let nodes_at_depth_second: std::collections::HashMap<usize, Vec<usize>>;
+    let mut nodes_at_depth_first = Vec::with_capacity(max_depth);
+    let mut nodes_at_depth_second = Vec::with_capacity(max_depth);
     if uniform_depth_node_sampling {
-        (first_count, nodes_at_depth_first) = nodes_by_depth(first);
-        (second_count, nodes_at_depth_second) = nodes_by_depth(second);
+        first_count = nodes_by_depth(first, &mut nodes_at_depth_first);
+        second_count = nodes_by_depth(second, &mut nodes_at_depth_second);
     } else {
         first_count = count_nodes(first);
         second_count = count_nodes(second);
-        nodes_at_depth_first = std::collections::HashMap::new();
-        nodes_at_depth_second = std::collections::HashMap::new();
     }
     if first_count < 2 || second_count < 2 {
         return (first.clone(), second.clone());
