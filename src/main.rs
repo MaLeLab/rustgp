@@ -88,6 +88,8 @@ struct Args {
     init_max_depth: Option<usize>,
     #[arg(long, help = "Set maximum acceptable depth (default: 15)")]
     max_depth: Option<usize>,
+    #[arg(long, help = "Enable uniform depth node sampling (default: false)")]
+    uniform_depth_node_sampling: Option<bool>,
 }
 
 
@@ -130,6 +132,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         init_min_depth: args.init_min_depth.or(config.init_min_depth),
         init_max_depth: args.init_max_depth.or(config.init_max_depth),
         max_depth: args.max_depth.or(config.max_depth),
+        uniform_depth_node_sampling: args.uniform_depth_node_sampling.or(config.uniform_depth_node_sampling),
     })
 
 }
@@ -178,6 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let init_min_depth = final_config.init_min_depth.unwrap_or(Defaults::INIT_MIN_DEPTH);
     let init_max_depth = final_config.init_max_depth.unwrap_or(Defaults::INIT_MAX_DEPTH);
     let max_depth = final_config.max_depth.unwrap_or(Defaults::MAX_DEPTH);
+    let uniform_depth_node_sampling = final_config.uniform_depth_node_sampling.unwrap_or(Defaults::UNIFORM_DEPTH_NODE_SAMPLING);
 
     initialize_cache(cache_size)?;
 
@@ -317,6 +321,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Initial min depth:"), v(init_min_depth.to_string())));
         println!("{}", surround!(k("  Initial max depth:"), v(init_max_depth.to_string())));
         println!("{}", surround!(k("  Max depth:"), v(max_depth.to_string())));
+        println!("{}", surround!(k("  Uniform depth node sampling:"), if uniform_depth_node_sampling { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Log step:"), v(generation_logging_step.to_string())));
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
@@ -388,6 +393,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         init_min_depth,
         init_max_depth,
         max_depth,
+        uniform_depth_node_sampling,
     };
 
     let result = evolve(evolution_params, &mut rng);

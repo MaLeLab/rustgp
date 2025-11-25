@@ -172,7 +172,7 @@ pub fn evolve(
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
                 let (mut first_offspring, mut second_offspring) =
-                    crossover(&mut rng, &mut first, &mut second, params.max_depth);
+                    crossover(&mut rng, &mut first, &mut second, params.max_depth, params.uniform_depth_node_sampling);
                 if is_new(&first_offspring, &mut seen_hashes) {
                     if params.simplify {
                         first_offspring = simplify_individual(&first_offspring);
@@ -196,7 +196,7 @@ pub fn evolve(
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, params.population_size);
                 let mut individual = population[selected].tree.clone();
-                individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref(), params.max_depth);
+                individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref(), params.max_depth, params.uniform_depth_node_sampling);
                 if is_new(&individual, &mut seen_hashes) {
                     new_population.push(Individual {
                         tree: individual,

@@ -1,6 +1,5 @@
-
 use rand::Rng;
-use crate::nodes::{count_nodes, swap_nodes, Node, NodeBox, NodeType};
+use crate::nodes::{count_nodes, swap_nodes, nodes_by_depth, random_node_at_random_depth, Node, NodeBox, NodeType};
 use crate::types::Fprec;
 
 const NODE_TYPES: &[NodeType] = &[
@@ -57,14 +56,26 @@ pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variable
     }
 }
 
-pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize) -> Node {
-    let node_count = count_nodes(node);
+pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize, uniform_depth_node_sampling: bool) -> Node {
+    let node_count;
+    let nodes_at_depth: std::collections::HashMap<usize, Vec<usize>>;
+    if uniform_depth_node_sampling {
+        (node_count, nodes_at_depth) = nodes_by_depth(node);
+    } else {
+        node_count = count_nodes(node);
+        nodes_at_depth = std::collections::HashMap::new();
+    }
     for _ in 0..3 {
+        let d;
         let spawned = grow(rng, 1, 3, variables, fset);
         if node_count < 2 {
             return spawned;
         }
-        let d = rng.random_range(1..node_count);
+        if uniform_depth_node_sampling {
+            d = random_node_at_random_depth(rng, &nodes_at_depth);
+        } else {
+            d = rng.random_range(1..node_count);
+        }
         let mut new_node = node.clone();
         new_node.insert_subtree(d, NodeBox::from(spawned));
         if new_node.depth() <= max_depth {
@@ -74,16 +85,33 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: 
     node.clone()
 }
 
-pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize) -> (Node, Node) {
-    let first_count = count_nodes(first);
-    let second_count = count_nodes(second);
+pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize, uniform_depth_node_sampling: bool) -> (Node, Node) {
+    let first_count;
+    let second_count;
+    let nodes_at_depth_first: std::collections::HashMap<usize, Vec<usize>>;
+    let nodes_at_depth_second: std::collections::HashMap<usize, Vec<usize>>;
+    if uniform_depth_node_sampling {
+        (first_count, nodes_at_depth_first) = nodes_by_depth(first);
+        (second_count, nodes_at_depth_second) = nodes_by_depth(second);
+    } else {
+        first_count = count_nodes(first);
+        second_count = count_nodes(second);
+        nodes_at_depth_first = std::collections::HashMap::new();
+        nodes_at_depth_second = std::collections::HashMap::new();
+    }
     if first_count < 2 || second_count < 2 {
         return (first.clone(), second.clone());
     }
-
     for _ in 0..3 {
-        let x = rng.random_range(1..first_count);
-        let y = rng.random_range(1..second_count);
+        let x;
+        let y;
+        if uniform_depth_node_sampling {
+            x = random_node_at_random_depth(rng, &nodes_at_depth_first);
+            y = random_node_at_random_depth(rng, &nodes_at_depth_second);
+        } else {
+            x = rng.random_range(1..first_count);
+            y = rng.random_range(1..second_count);
+        }
         let mut new_first = first.clone();
         let mut new_second = second.clone();
         swap_nodes(&mut new_first, x, &mut new_second, y);

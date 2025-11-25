@@ -10,7 +10,7 @@ mod simplify;
 pub use core::{Node, NodeBox, NodeType};
 
 // Re-export delle funzioni di utilità
-pub use core::{count_nodes, swap_nodes, dominates};
+pub use core::{count_nodes, swap_nodes, dominates, nodes_by_depth, random_node_at_random_depth};
 
 // Re-export dei trait
 #[cfg(not(feature = "vectorized"))]
