@@ -56,10 +56,10 @@ pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variable
     }
 }
 
-pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize, uniform_depth_node_sampling: bool) -> Node {
+pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize, depth_wise_sampling: bool) -> Node {
     let node_count;
     let mut nodes_at_depth = Vec::with_capacity(max_depth);
-    if uniform_depth_node_sampling {
+    if depth_wise_sampling {
         node_count = nodes_by_depth(node, &mut nodes_at_depth);
     } else {
         node_count = count_nodes(node);
@@ -70,7 +70,7 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: 
         if node_count < 2 {
             return spawned;
         }
-        if uniform_depth_node_sampling {
+        if depth_wise_sampling {
             d = random_node_at_random_depth(rng, &nodes_at_depth);
         } else {
             d = rng.random_range(1..node_count);
@@ -84,12 +84,12 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: 
     node.clone()
 }
 
-pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize, uniform_depth_node_sampling: bool) -> (Node, Node) {
+pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize, depth_wise_sampling: bool) -> (Node, Node) {
     let first_count;
     let second_count;
     let mut nodes_at_depth_first = Vec::with_capacity(max_depth);
     let mut nodes_at_depth_second = Vec::with_capacity(max_depth);
-    if uniform_depth_node_sampling {
+    if depth_wise_sampling {
         first_count = nodes_by_depth(first, &mut nodes_at_depth_first);
         second_count = nodes_by_depth(second, &mut nodes_at_depth_second);
     } else {
@@ -102,7 +102,7 @@ pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_de
     for _ in 0..3 {
         let x;
         let y;
-        if uniform_depth_node_sampling {
+        if depth_wise_sampling {
             x = random_node_at_random_depth(rng, &nodes_at_depth_first);
             y = random_node_at_random_depth(rng, &nodes_at_depth_second);
         } else {

@@ -155,7 +155,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--init-min-depth` | | Minimum initial depth            | 2            |
 | `--init-max-depth` | | Maximum initial depth             | 5            |
 | `--max-depth` | | Maximum acceptable depth             | 15            |
-| `--uniform-depth-node-sampling` | | During variation operations, first a random depth is sampled and then a random node in that depth is sampled, if disabled, a random node is sampled directly (deeper level nodes are more likely to be sampled in full trees)             | false            |
+| `--depth-wise-sampling` | | During variation operations, first a random depth is sampled and then a random node in that depth is sampled, if disabled, a random node is sampled directly (deeper level nodes are more likely to be sampled in full trees)             | false            |
 
 
 ### Fitness Function Options

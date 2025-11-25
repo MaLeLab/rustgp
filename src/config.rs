@@ -23,7 +23,7 @@ impl Defaults {
     pub const INIT_MIN_DEPTH: usize = 2;
     pub const INIT_MAX_DEPTH: usize = 5;
     pub const MAX_DEPTH: usize = 15;
-    pub const UNIFORM_DEPTH_NODE_SAMPLING: bool = false;
+    pub const DEPTH_WISE_SAMPLING: bool = false;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -54,7 +54,7 @@ pub struct Config {
     pub init_min_depth: Option<usize>,
     pub init_max_depth: Option<usize>,
     pub max_depth: Option<usize>,
-    pub uniform_depth_node_sampling: Option<bool>,
+    pub depth_wise_sampling: Option<bool>,
 }
 
 impl Default for Config {
@@ -86,7 +86,7 @@ impl Default for Config {
             init_min_depth: Some(Defaults::INIT_MIN_DEPTH),
             init_max_depth: Some(Defaults::INIT_MAX_DEPTH),
             max_depth: Some(Defaults::MAX_DEPTH),
-            uniform_depth_node_sampling: Some(Defaults::UNIFORM_DEPTH_NODE_SAMPLING),
+            depth_wise_sampling: None,
         }
     }
 }
@@ -111,7 +111,7 @@ pub struct EvolutionParams {
     pub init_min_depth: usize,
     pub init_max_depth: usize,
     pub max_depth: usize,
-    pub uniform_depth_node_sampling: bool,
+    pub depth_wise_sampling: bool,
 }
 
 
