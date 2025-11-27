@@ -19,6 +19,7 @@ use fitness::*;
 use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
+use crossterm::style::Stylize;
 use dataset::{detect_separator, read_data_file};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -258,6 +259,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let target_index = variables.len();
     let simplify = final_config.simplify.unwrap_or(false);
 
+    let mut metrics:Vec<String> = Vec::new();
+    let csv_logger = if let Some(csv_path) = &final_config.csv_output {
+        let metrics_to_save = if let Some(ref metrics) = final_config.csv_metrics {
+            CsvLogger::validate_metrics(metrics)?
+        } else {
+            vec![
+                "best_fitness".to_string(),
+                "diversity".to_string(),
+                "training_fitness".to_string(),
+                "validation_fitness".to_string(),
+                "generation_time".to_string(),
+                "cache_hit_ratio".to_string(),
+                "best_individual".to_string(),
+            ]
+        };
+
+        if output_type != "tui" && output_type != "empty" {
+            println!("📊 CSV output: {}", csv_path.display());
+            println!("📋 Metrics to save: {:?}", metrics_to_save);
+        }
+
+        metrics = metrics_to_save.clone();
+        Some(Arc::new(std::sync::Mutex::new(CsvLogger::new(csv_path.clone(), metrics_to_save)?)))
+    } else {
+        None
+    };
+
     if output_type != "tui" && output_type != "empty" {
 
         println!("{}", b(&header!("rustgp - symbolic regression made in rust")));
@@ -326,6 +354,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
 
+        let csv_path = final_config.csv_output.as_ref()
+            .map(|p| p.display().to_string().white())
+            .unwrap_or_else(|| "none".to_string().dark_grey());
+
+        println!("{}", surround!("Output".yellow().bold()));
+        println!("{}",surround!(k("   CSV output:"), csv_path));
+        if let Some((first, rest)) = metrics.split_first(){
+            println!("{}",surround!(k("   Metrics to save:"), v(first.clone())));
+            for metric in rest {
+                println!("{}",surround!(k("                   "), v(metric.clone())));
+            }
+        }
+
         println!("{}", b(&footer!()));
         println!();
     }
@@ -348,31 +389,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             notifier.add_observer(Arc::new(ProgressBarObserver::new(no_progress, pstdout)));
         }
     }
-
-    let csv_logger = if let Some(csv_path) = &final_config.csv_output {
-        let metrics_to_save = if let Some(ref metrics) = final_config.csv_metrics {
-            CsvLogger::validate_metrics(metrics)?
-        } else {
-            vec![
-                "best_fitness".to_string(),
-                "diversity".to_string(),
-                "training_fitness".to_string(),
-                "validation_fitness".to_string(),
-                "generation_time".to_string(),
-                "cache_hit_ratio".to_string(),
-                "best_individual".to_string(),
-            ]
-        };
-
-        if output_type != "tui" && output_type != "empty" {
-            println!("📊 CSV output: {}", csv_path.display());
-            println!("📋 Metrics to save: {:?}", metrics_to_save);
-        }
-
-        Some(Arc::new(std::sync::Mutex::new(CsvLogger::new(csv_path.clone(), metrics_to_save)?)))
-    } else {
-        None
-    };
 
     let evolution_params = EvolutionParams {
         generations,
