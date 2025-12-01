@@ -61,8 +61,8 @@ impl Node {
             Node::ReLU(node) => format!("relu({})", node.describe()),
             Node::Tanh(node) => format!("tanh({})", node.describe()),
             Node::Sigmoid(node) => format!("sigmoid({})", node.describe()),
-            Node::Square(node) => format!("square({})", node.describe()),
-            Node::Cube(node) => format!("cube({})", node.describe()),
+            Node::Square(node) => format!("({})²", node.describe()),
+            Node::Cube(node) => format!("({})³", node.describe()),
             Node::Min(left, right) => format!("min({}, {})", left.describe(), right.describe()),
             Node::Max(left, right) => format!("max({}, {})", left.describe(), right.describe()),
         }
