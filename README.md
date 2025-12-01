@@ -17,12 +17,12 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Robust error handling
 - Configurable precision (32-bit or 64-bit floating point)
 - Modular UI framework - Observer-based progress tracking with multiple output modes
-- Terminal User Interface (TUI) - Interactive real-time evolution monitoring
+- Terminal User Interface (TUI)—Interactive real-time evolution monitoring
 - CSV logging for evolution metrics tracking
 - TOML configuration file support
-- Multiple validation metrics - Support for tracking multiple objectives on validation data
-- Expression simplification - Automatic simplification of symbolic expressions
-- Age-based population management - Configurable age limits for individuals
+- Multiple validation metrics—Support for tracking multiple objectives on validation data
+- Expression simplification—Automatic simplification of symbolic expressions
+- Age-based population management—Configurable age limits for individuals
 
 
 
@@ -33,15 +33,15 @@ The genetic programming application can be run from the command line with variou
 ### Basic Usage
 ```bash
 cargo build --release --features vectorized,float32
-# Esempio base con dataset CSV
+# Example based on CSV dataset
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header
-# Esempio con file TSV (tab-separated)
+# Example with TSV file (tab-separated)
 cargo run -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
-# Utilizzo di function set personalizzato
+# Personalized function set
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum,mul,sin,cos
-# Utilizzo di funzione di fitness personalizzata
+# Personalized fitness function
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
-# Configurazione cache personalizzata per ottimizzare performance
+# Personalized configuration of cache for optimized performance
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-size 50000
 # Interactive TUI Mode**
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output-type tui
@@ -161,13 +161,13 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 ### Fitness Function Options
 The `--fitness` parameter allows you to select different fitness evaluation methods:
 **Available Fitness Functions:**
-- `default`, `ac_length` - **Absolute Correlation Fitness with Lenght** - Multi-objective combining AC and individual length
+- `default`, `ac_length` - **Absolute Correlation Fitness with Length** - Multi-objective combining AC and individual length
 - `ac` - **Absolute Correlation Fitness** - Measures the correlation between predictions and expected target
 - `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
 - `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
 - `rsquared`, `r2` - **R-squared** - Coefficient of determination (maximizes explained variance)
-- `mse_length` - **Mean Squared Error and Lenght** - Multi-objective combining MSE and individual length
-- `mae_length` - **Mean Absolute Error and Lenght** - Multi-objective combining MAE and individual length
+- `mse_length` - **Mean Squared Error and Length** - Multi-objective combining MSE and individual length
+- `mae_length` - **Mean Absolute Error and Length** - Multi-objective combining MAE and individual length
 - `r2_length_depth` - **R-squared, Length, and Depth** - Multi-objective combining R-squared, individual length, and tree depth
 
 **Fitness Function Characteristics:**
@@ -218,7 +218,7 @@ The `--fset` parameter allows you to restrict the available mathematical operati
 - `mul`, `multiply`, `*` - Multiplication
 - `div`, `divide`, - Division `/`
 - `pow`, `power`, `^` - Power/Exponentiation
-- - Minimum of two values `min`
+- `min` - Minimum of two values 
 - `max` - Maximum of two values
 
 **Trigonometric Functions:**
@@ -357,7 +357,7 @@ The new **Terminal User Interface (TUI)** mode provides an interactive experienc
 - **Live statistics** - Population diversity, cache hit ratio, and performance metrics
 - **Best individual tracking** - Display of the current best solution
 - **Interactive navigation** - Navigate through different views and information panels
-- **Generation progress** - Visual progress indicators for current generation
+- **Generation progress** - Visual progress indicators for the current generation
 - **Validation metrics** - Side-by-side comparison of training and validation performance
 
 ### Build Options
@@ -470,7 +470,7 @@ cargo run -- --config experiments/housing.toml --output-type tui
 
 #### 🎯 High Priority
 - ❌ **Parallelization Improvement** - Overcome rayon limits on higher number of CPUs
-- ❌ **Array Tree** - Represents tree as array to exploit locality in memory
+- ❌ **Array Tree** - Represents the tree as an array to exploit locality in memory
 - ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
 - ❌ **Early Stopping** - Automatic termination based on convergence criteria
 - ❌ **Model Export** - Export models to standard formats (ONNX, JSON, C++)
