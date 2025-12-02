@@ -1,4 +1,6 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::mem::discriminant;
+
 pub type NodeBox = Box<Node>;
 use crate::types::Fprec;
 use rand::Rng;
@@ -38,8 +40,45 @@ impl Node {
     /// Calculate node hash based on its textual representation
     pub fn calculate_hash(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        self.describe().hash(&mut hasher);
+        self.hash_node(&mut hasher);
         hasher.finish()
+    }
+
+    fn hash_node<H: Hasher>(&self, state: &mut H) {
+        discriminant(self).hash(state);
+
+        match self {
+            Node::Constant(val) => {
+                val.to_bits().hash(state);
+            },
+            Node::Variable(index, name) => {
+                index.hash(state);
+                name.hash(state);
+            },
+            Node::Sum(left, right) |
+            Node::Sub(left, right) |
+            Node::Mul(left, right) |
+            Node::Div(left, right) |
+            Node::Min(left, right) |
+            Node::Max(left, right) |
+            Node::Pow(left, right) => {
+                left.hash_node(state);
+                right.hash_node(state);
+            },
+            Node::Cos(node) |
+            Node::Sin(node) |
+            Node::Exp(node) |
+            Node::Log(node) |
+            Node::Sqrt(node) |
+            Node::Abs(node) |
+            Node::ReLU(node) |
+            Node::Tanh(node) |
+            Node::Sigmoid(node) |
+            Node::Square(node) |
+            Node::Cube(node) => {
+                node.hash_node(state);
+            }
+        }
     }
 
     /// Textual description of the node

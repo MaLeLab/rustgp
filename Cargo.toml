@@ -25,6 +25,9 @@ default = ["vectorized", "float32"]
 vectorized = []
 float32 = []
 
+[profile.release]
+opt-level = 3
+
 [profile.profiling]
 inherits = "release"
 debug = true
