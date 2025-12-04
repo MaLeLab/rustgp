@@ -1,5 +1,6 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{ Hash, Hasher};
 use std::mem::discriminant;
+use rustc_hash::FxHasher;
 
 pub type NodeBox = Box<Node>;
 use crate::types::Fprec;
@@ -39,7 +40,7 @@ pub enum NodeType {
 impl Node {
     /// Calculate node hash based on its textual representation
     pub fn calculate_hash(&self) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
         self.hash_node(&mut hasher);
         hasher.finish()
     }
