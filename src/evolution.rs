@@ -22,6 +22,7 @@ use crate::logger::CsvMetrics;
 use std::sync::Arc;
 use ndarray::{Array1, ArrayView2};
 use crate::config::EvolutionParams;
+use crate::nodes::core::HashMemo;
 
 pub fn evolve(
     params: EvolutionParams,
@@ -59,6 +60,8 @@ pub fn evolve(
     let mut validation_scratch = Array1::<Fprec>::zeros(vect_validation.nrows());
     #[cfg(feature = "vectorized")]
     let mut validation_pool: Vec<Array1<Fprec>> = Vec::new();
+    #[cfg(feature = "vectorized")]
+    let mut validation_hash_memo: HashMemo = HashMemo::default();
     
     let mut population: Vec<Individual> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -111,8 +114,9 @@ pub fn evolve(
             || (
                 Array1::<Fprec>::zeros(training_data.nrows()),
                 Vec::<Array1<Fprec>>::new(),
+                HashMemo::default(),
             ),
-            |(scratch, pool) , ind| {
+            |(scratch, pool, hash_memo) , ind| {
                 let individual = &ind.tree;
                 let fitness = evaluate_individual(
                     individual,
@@ -122,6 +126,7 @@ pub fn evolve(
                     params.fitness_function.as_ref(),
                     scratch,
                     pool,
+                    hash_memo,
                 );
 
             ind.fitness = Some(fitness);
@@ -188,6 +193,7 @@ pub fn evolve(
                 val_metric.as_ref(),
                 &mut validation_scratch,
                 &mut validation_pool,
+                &mut validation_hash_memo,
             ));
         }
 
@@ -261,8 +267,9 @@ pub fn evolve(
             || (
                 Array1::<Fprec>::zeros(training_data.nrows()),
                 Vec::<Array1<Fprec>>::new(),
+                HashMemo::default(),
             ),
-            |(scratch,pool), ind| {
+            |(scratch, pool, hash_memo), ind| {
             let individual = &ind.tree;
             let fitness = evaluate_individual(
                 individual,
@@ -272,6 +279,7 @@ pub fn evolve(
                 params.fitness_function.as_ref(),
                 scratch,
                 pool,
+                hash_memo,
             );
             ind.fitness = Some(fitness);
         });
@@ -375,7 +383,8 @@ pub fn evolve(
             EvaluationContext::Validation,
             val_metric.as_ref(),
             &mut validation_scratch,
-            &mut validation_pool
+            &mut validation_pool,
+            &mut validation_hash_memo,
         ));
     }
 
@@ -588,8 +597,9 @@ fn evaluate_individual(
     fitness_fn: &dyn FitnessFunction,
     out: &mut Array1<Fprec>,
     pool: &mut Vec<Array1<Fprec>>,
+    hash_memo: &mut HashMemo,
 ) -> Vec<Fprec> {
-    let predictions = individual.eval_batch_vectorized(data, context, out, pool);
+    let predictions = individual.eval_batch_vectorized(data, context, out, pool, hash_memo);
     let pred_slice = out
         .as_slice()
         .expect("vectorized predictions should be contiguous");

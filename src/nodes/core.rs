@@ -1,6 +1,6 @@
 use std::hash::{ Hash, Hasher};
 use std::mem::discriminant;
-use rustc_hash::FxHasher;
+use rustc_hash::{FxHashMap, FxHasher};
 
 pub type NodeBox = Box<Node>;
 use crate::types::Fprec;
@@ -37,49 +37,64 @@ pub enum NodeType {
     Cos, Sin, Exp, Log, Sqrt, Abs, ReLU, Tanh, Sigmoid, Square, Cube,
 }
 
+pub type HashMemo = FxHashMap<*const Node, u64>;
+
 impl Node {
     /// Calculate node hash based on its textual representation
     pub fn calculate_hash(&self) -> u64 {
-        let mut hasher = FxHasher::default();
-        self.hash_node(&mut hasher);
-        hasher.finish()
+        let mut memo = HashMemo::default();
+        self.calculate_hash_cached(&mut memo)
     }
 
-    fn hash_node<H: Hasher>(&self, state: &mut H) {
-        discriminant(self).hash(state);
+    pub fn calculate_hash_cached(&self, memo: &mut HashMemo) -> u64 {
+        let key = self as *const Node;
+
+        if let Some(&cached) = memo.get(&key) {
+            return cached;
+        }
+
+        let mut hasher = FxHasher::default();
+        discriminant(self).hash(&mut hasher);
 
         match self {
             Node::Constant(val) => {
-                val.to_bits().hash(state);
-            },
+                val.to_bits().hash(&mut hasher);
+            }
             Node::Variable(index, name) => {
-                index.hash(state);
-                name.hash(state);
-            },
-            Node::Sum(left, right) |
-            Node::Sub(left, right) |
-            Node::Mul(left, right) |
-            Node::Div(left, right) |
-            Node::Min(left, right) |
-            Node::Max(left, right) |
-            Node::Pow(left, right) => {
-                left.hash_node(state);
-                right.hash_node(state);
-            },
-            Node::Cos(node) |
-            Node::Sin(node) |
-            Node::Exp(node) |
-            Node::Log(node) |
-            Node::Sqrt(node) |
-            Node::Abs(node) |
-            Node::ReLU(node) |
-            Node::Tanh(node) |
-            Node::Sigmoid(node) |
-            Node::Square(node) |
-            Node::Cube(node) => {
-                node.hash_node(state);
+                index.hash(&mut hasher);
+                name.hash(&mut hasher);
+            }
+            Node::Sum(left, right)
+            | Node::Sub(left, right)
+            | Node::Mul(left, right)
+            | Node::Div(left, right)
+            | Node::Min(left, right)
+            | Node::Max(left, right)
+            | Node::Pow(left, right) => {
+                let left_hash = left.calculate_hash_cached(memo);
+                let right_hash = right.calculate_hash_cached(memo);
+                left_hash.hash(&mut hasher);
+                right_hash.hash(&mut hasher);
+            }
+            Node::Cos(node)
+            | Node::Sin(node)
+            | Node::Exp(node)
+            | Node::Log(node)
+            | Node::Sqrt(node)
+            | Node::Abs(node)
+            | Node::ReLU(node)
+            | Node::Tanh(node)
+            | Node::Sigmoid(node)
+            | Node::Square(node)
+            | Node::Cube(node) => {
+                let child_hash = node.calculate_hash_cached(memo);
+                child_hash.hash(&mut hasher);
             }
         }
+
+        let hash = hasher.finish();
+        memo.insert(key, hash);
+        hash
     }
 
     /// Textual description of the node
