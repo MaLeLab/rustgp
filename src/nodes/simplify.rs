@@ -1,4 +1,5 @@
-use crate::nodes::{Node, NodeBox};
+use std::cmp::Ordering;
+use crate::nodes::{count_nodes, Node, NodeBox};
 use crate::types::Fprec;
 
 /// Struct per gestire la semplificazione di espressioni simboliche
@@ -7,6 +8,7 @@ pub struct Simplifier {
     max_passes: usize,
     /// Abilita le regole più aggressive (che potrebbero essere instabili)
     aggressive: bool,
+
 }
 
 impl Simplifier {
@@ -27,18 +29,50 @@ impl Simplifier {
         self
     }
 
+    fn is_symbolic_zero(value: Fprec) -> bool {
+        value == 0.0
+    }
+
+    fn is_symbolic_one(value: Fprec) -> bool {
+        value == 1.0
+    }
+
+    fn is_safe_constant_divisor(value: Fprec) -> bool {
+        value.abs() >= Fprec::EPSILON
+    }
+
+    fn is_safe_self_cancellation_operand(&self, node: &Node) -> bool {
+        match node {
+            Node::Constant(value) => value.is_finite(),
+            Node::Variable(_, _) => true,
+            _ => false,
+        }
+    }
+
     /// Semplifica un albero applicando le regole di algebra simbolica
     pub fn simplify(&self, node: &Node) -> Node {
         let mut current = node.clone();
-        
+        let mut best_node = current.clone();
+        let mut min_size = count_nodes(&current);
+
         for _ in 0..self.max_passes {
             let simplified = self.simplify_once(&current);
+            let new_size = count_nodes(&simplified);
+            if new_size < min_size {
+                min_size = new_size;
+                best_node = simplified.clone();
+            } else if new_size == min_size {
+                best_node = simplified.clone();
+            }
             if self.nodes_equal(&current, &simplified) {
                 break; // Nessun cambiamento, fermiamo qui
             }
             current = simplified;
         }
-        
+        let final_size = count_nodes(&current);
+        if final_size > min_size {
+            return best_node;
+        }
         current
     }
 
@@ -72,29 +106,132 @@ impl Simplifier {
         }
     }
 
+    fn collect_sum_terms(&self, node: &Node, terms: &mut Vec<Node>) {
+        match node {
+            Node::Sum(l, r) => {
+                self.collect_sum_terms(l, terms);
+                self.collect_sum_terms(r, terms);
+            }
+            _ => terms.push(node.clone()),
+        }
+    }
+
+    fn collect_mul_terms(&self, node: &Node, terms: &mut Vec<Node>) {
+        match node {
+            Node::Mul(l, r) => {
+                self.collect_mul_terms(l, terms);
+                self.collect_mul_terms(r, terms);
+            }
+            _ => terms.push(node.clone()),
+        }
+    }
+
     /// Semplifica operazioni di somma
     fn simplify_sum(&self, left: &NodeBox, right: &NodeBox) -> Node {
         let left_simp = self.simplify_once(left);
         let right_simp = self.simplify_once(right);
-        
-        match (&left_simp, &right_simp) {
-            // x + 0 → x
-            (expr, Node::Constant(0.0)) => expr.clone(),
-            (Node::Constant(0.0), expr) => expr.clone(),
-            
-            // Raccolta termini costanti: c1 + c2 → c1+c2
-            (Node::Constant(a), Node::Constant(b)) => Node::Constant(a + b),
-            
-            // x + x → 2*x (se aggressive)
-            (expr1, expr2) if self.aggressive && self.nodes_equal(expr1, expr2) => {
-                Node::Mul(
-                    NodeBox::new(Node::Constant(2.0)),
-                    NodeBox::new(expr1.clone())
-                )
+
+        // 1. Appiattisci: raccogli tutti i termini di somme annidate
+        let mut terms = Vec::new();
+        self.collect_sum_terms(&left_simp, &mut terms);
+        self.collect_sum_terms(&right_simp, &mut terms);
+
+        // 2. Separa costanti pure e prepara termini lineari (coeff, base)
+        // Es: x + 2*x + 5 -> Costanti: [5], Termini: [(1.0, x), (2.0, x)]
+        let (constants, mut linear_terms): (Vec<Fprec>, Vec<(Fprec, Node)>) = terms.into_iter().fold(
+            (Vec::new(), Vec::new()),
+            |(mut c, mut t), node| {
+                match node {
+                    Node::Constant(val) => c.push(val),
+                    _ => {
+                        // Se aggressive, decomponiamo i coefficienti (es. 2*x -> (2, x))
+                        // Altrimenti trattiamo il nodo come unitario (1, node)
+                        if self.aggressive {
+                            let (coeff, base) = self.extract_coefficient(&node);
+                            t.push((coeff, base));
+                        } else {
+                            t.push((1.0, node));
+                        }
+                    }
+                }
+                (c, t)
+            }
+        );
+
+        // 3. Combina le costanti
+        let sum_const: Fprec = constants.iter().sum();
+
+        // 4. Ordina i termini per base (Canonicizzazione Commutativa)
+        linear_terms.sort_by(|(_, base_a), (_, base_b)| self.compare_nodes(base_a, base_b));
+
+        // 5. Raggruppa termini con la stessa base sommando i coefficienti
+        let mut grouped_nodes = Vec::new();
+        if !linear_terms.is_empty() {
+            let (mut curr_coeff, mut curr_base) = linear_terms[0].clone();
+
+            for (coeff, base) in linear_terms.into_iter().skip(1) {
+                if self.nodes_equal(&curr_base, &base) {
+                    curr_coeff += coeff;
+                } else {
+                    self.push_sum_term(&mut grouped_nodes, curr_coeff, curr_base);
+                    curr_coeff = coeff;
+                    curr_base = base;
+                }
+            }
+            self.push_sum_term(&mut grouped_nodes, curr_coeff, curr_base);
+        }
+
+        // 6. Ricostruisci l'albero
+        // Se non ci sono termini variabili, ritorna la costante
+        if grouped_nodes.is_empty() {
+            return Node::Constant(sum_const);
+        }
+
+        // Se la costante è zero, non la includiamo a meno che non sia l'unico termine
+        let mut result;
+        let start_idx;
+
+        if !Self::is_symbolic_zero(sum_const) {
+            result = Node::Sum(NodeBox::new(Node::Constant(sum_const)), NodeBox::new(grouped_nodes[0].clone()));
+            start_idx = 1;
+        } else {
+            result = grouped_nodes[0].clone();
+            start_idx = 1;
+        }
+
+        for term in grouped_nodes.iter().skip(start_idx) {
+            result = Node::Sum(NodeBox::new(result), NodeBox::new(term.clone()));
+        }
+
+        result
+    }
+
+    fn extract_coefficient(&self, node: &Node) -> (Fprec, Node) {
+        match node {
+            Node::Mul(l, r) => {
+                match (l.as_ref(), r.as_ref()) {
+                    (Node::Constant(c), base) => (*c, base.clone()),
+                    (base, Node::Constant(c)) => (*c, base.clone()),
+                    _ => (1.0, node.clone())
+                }
             },
-            
-            // Altrimenti ricostruisci con i figli semplificati
-            _ => Node::Sum(NodeBox::new(left_simp), NodeBox::new(right_simp)),
+            _ => (1.0, node.clone())
+        }
+    }
+
+    fn push_sum_term(&self, terms: &mut Vec<Node>, coeff: Fprec, base: Node) {
+        if Self::is_symbolic_zero(coeff) {
+            // 0 * x -> 0 (ignorato nella somma)
+            return;
+        } else if Self::is_symbolic_one(coeff) {
+            // 1 * x -> x
+            terms.push(base);
+        } else {
+            // c * x
+            terms.push(Node::Mul(
+                NodeBox::new(Node::Constant(coeff)),
+                NodeBox::new(base)
+            ));
         }
     }
 
@@ -119,7 +256,11 @@ impl Simplifier {
             (Node::Constant(a), Node::Constant(b)) => Node::Constant(a - b),
             
             // x - x → 0 (se aggressive)
-            (expr1, expr2) if self.aggressive && self.nodes_equal(expr1, expr2) => {
+            (expr1, expr2)
+                if self.aggressive
+                    && self.nodes_equal(expr1, expr2)
+                    && self.is_safe_self_cancellation_operand(expr1) =>
+            {
                 Node::Constant(0.0)
             },
             
@@ -127,23 +268,110 @@ impl Simplifier {
         }
     }
 
-    /// Semplifica operazioni di moltiplicazione
+    /// Semplifica operazioni di moltiplicazione con canonicizzazione
     fn simplify_mul(&self, left: &NodeBox, right: &NodeBox) -> Node {
         let left_simp = self.simplify_once(left);
         let right_simp = self.simplify_once(right);
-        
-        match (&left_simp, &right_simp) {
-            // x * 0 → 0 (operatore assorbente)
-            (_, Node::Constant(0.0)) | (Node::Constant(0.0), _) => Node::Constant(0.0),
-            
-            // x * 1 → x (identità neutra)
-            (expr, Node::Constant(1.0)) => expr.clone(),
-            (Node::Constant(1.0), expr) => expr.clone(),
-            
-            // Termini costanti: c1 * c2 → c1*c2
-            (Node::Constant(a), Node::Constant(b)) => Node::Constant(a * b),
-            
-            _ => Node::Mul(NodeBox::new(left_simp), NodeBox::new(right_simp)),
+
+        // 1. Appiattisci
+        let mut terms = Vec::new();
+        self.collect_mul_terms(&left_simp, &mut terms);
+        self.collect_mul_terms(&right_simp, &mut terms);
+
+        // 2. Separa costanti e prepara termini potenza (exponent, base)
+        // Es: x * x^2 * 3 -> Costanti: [3], Termini: [(1.0, x), (2.0, x)]
+        let (constants, mut power_terms): (Vec<Fprec>, Vec<(Fprec, Node)>) = terms.into_iter().fold(
+            (Vec::new(), Vec::new()),
+            |(mut c, mut t), node| {
+                match node {
+                    Node::Constant(val) => c.push(val),
+                    _ => {
+                        if self.aggressive {
+                            let (exp, base) = self.extract_exponent(&node);
+                            t.push((exp, base));
+                        } else {
+                            t.push((1.0, node));
+                        }
+                    }
+                }
+                (c, t)
+            }
+        );
+
+        // 3. Moltiplica le costanti
+        let mul_const: Fprec = constants.iter().product();
+        if Self::is_symbolic_zero(mul_const) {
+            return Node::Constant(0.0); // Zero assorbente
+        }
+        let has_explicit_constants = !constants.is_empty();
+
+        // 4. Ordina per base
+        power_terms.sort_by(|(_, base_a), (_, base_b)| self.compare_nodes(base_a, base_b));
+
+        // 5. Raggruppa sommando gli esponenti
+        let mut grouped_nodes = Vec::new();
+        if !power_terms.is_empty() {
+            let (mut curr_exp, mut curr_base) = power_terms[0].clone();
+
+            for (exp, base) in power_terms.into_iter().skip(1) {
+                if self.nodes_equal(&curr_base, &base) {
+                    curr_exp += exp;
+                } else {
+                    self.push_mul_term(&mut grouped_nodes, curr_exp, curr_base);
+                    curr_exp = exp;
+                    curr_base = base;
+                }
+            }
+            self.push_mul_term(&mut grouped_nodes, curr_exp, curr_base);
+        }
+
+        // 6. Ricostruisci
+        if grouped_nodes.is_empty() {
+            return Node::Constant(mul_const);
+        }
+
+        let mut result;
+
+        if !Self::is_symbolic_one(mul_const) {
+            result = Node::Mul(NodeBox::new(Node::Constant(mul_const)), NodeBox::new(grouped_nodes[0].clone()));
+        } else if grouped_nodes.len() == 0 && has_explicit_constants {
+            return Node::Constant(1.0);
+        } else {
+            result = grouped_nodes[0].clone();
+        }
+
+        for term in grouped_nodes.iter().skip(1) {
+            result = Node::Mul(NodeBox::new(result), NodeBox::new(term.clone()));
+        }
+
+        result
+    }
+
+    fn extract_exponent(&self, node: &Node) -> (Fprec, Node) {
+        match node {
+            Node::Pow(base, exp) => {
+                match exp.as_ref() {
+                    Node::Constant(c) => (*c, *base.clone()),
+                    _ => (1.0, node.clone())
+                }
+            },
+            _ => (1.0, node.clone())
+        }
+    }
+
+    fn push_mul_term(&self, terms: &mut Vec<Node>, exp: Fprec, base: Node) {
+        if Self::is_symbolic_zero(exp) {
+            // x^0 -> 1 (ignorato nel prodotto)
+            return;
+        } else if Self::is_symbolic_one(exp) {
+            // x^1 -> x
+            terms.push(base);
+        } else {
+            // x^c
+            terms.push(Node::Pow(
+                NodeBox::new(base),
+                NodeBox::new(Node::Constant(exp))
+            ));
         }
     }
 
@@ -154,20 +382,17 @@ impl Simplifier {
         
         match (&left_simp, &right_simp) {
             // 0 / x → 0 (operatore assorbente, se x ≠ 0)
-            (Node::Constant(0.0), Node::Constant(b)) if *b != 0.0 => Node::Constant(0.0),
-            (Node::Constant(0.0), _) => Node::Constant(0.0), // Assumiamo x ≠ 0
+            (Node::Constant(0.0), Node::Constant(b)) if Self::is_safe_constant_divisor(*b) => {
+                Node::Constant(0.0)
+            }
             
             // x / 1 → x
             (expr, Node::Constant(1.0)) => expr.clone(),
             
             // Termini costanti: c1 / c2 → c1/c2
-            (Node::Constant(a), Node::Constant(b)) if *b != 0.0 => Node::Constant(a / b),
-            
-            // x / x → 1 (solo se aggressive e non rischiamo divisione per 0)
-            (expr1, expr2) if self.aggressive && self.nodes_equal(expr1, expr2) => {
-                // Nota: questa regola potrebbe essere instabile per x=0
-                Node::Constant(1.0)
-            },
+            (Node::Constant(a), Node::Constant(b)) if Self::is_safe_constant_divisor(*b) => {
+                Node::Constant(a / b)
+            }
             
             _ => Node::Div(NodeBox::new(left_simp), NodeBox::new(right_simp)),
         }
@@ -179,6 +404,11 @@ impl Simplifier {
         let right_simp = self.simplify_once(right);
         
         match (&left_simp, &right_simp) {
+            // 0^0 resta simbolico: senza un contratto esplicito evitiamo il folding
+            (Node::Constant(0.0), Node::Constant(0.0)) => {
+                Node::Pow(NodeBox::new(left_simp), NodeBox::new(right_simp))
+            }
+
             // x^0 → 1
             (_, Node::Constant(0.0)) => Node::Constant(1.0),
             
@@ -220,8 +450,14 @@ impl Simplifier {
             
             // min(x, x) → x
             (expr1, expr2) if self.nodes_equal(expr1, expr2) => expr1.clone(),
-            
-            _ => Node::Min(NodeBox::new(left_simp), NodeBox::new(right_simp)),
+
+            _ => {
+                if self.compare_nodes(&left_simp, &right_simp) == Ordering::Greater {
+                    Node::Min(NodeBox::new(right_simp), NodeBox::new(left_simp))
+                } else {
+                    Node::Min(NodeBox::new(left_simp), NodeBox::new(right_simp))
+                }
+            }
         }
     }
 
@@ -235,8 +471,14 @@ impl Simplifier {
             
             // max(x, x) → x
             (expr1, expr2) if self.nodes_equal(expr1, expr2) => expr1.clone(),
-            
-            _ => Node::Max(NodeBox::new(left_simp), NodeBox::new(right_simp)),
+
+            _ => {
+                if self.compare_nodes(&left_simp, &right_simp) == Ordering::Greater {
+                    Node::Max(NodeBox::new(right_simp), NodeBox::new(left_simp))
+                } else {
+                    Node::Max(NodeBox::new(left_simp), NodeBox::new(right_simp))
+                }
+            }
         }
     }
 
@@ -265,10 +507,7 @@ impl Simplifier {
         match &child_simp {
             // exp(0) → 1
             Node::Constant(0.0) => Node::Constant(1.0),
-            
-            // exp(ln(x)) → x (funzioni inverse)
-            Node::Log(inner) if self.aggressive => (**inner).clone(),
-            
+
             Node::Constant(x) => {
                 let result = x.exp();
                 if result.is_finite() {
@@ -288,9 +527,6 @@ impl Simplifier {
         match &child_simp {
             // log(1) → 0
             Node::Constant(1.0) => Node::Constant(0.0),
-            
-            // log(exp(x)) → x (funzioni inverse)
-            Node::Exp(inner) if self.aggressive => (**inner).clone(),
             
             Node::Constant(x) if *x > 0.0 => Node::Constant(x.ln()),
             
@@ -366,6 +602,15 @@ impl Simplifier {
         let child_simp = self.simplify_once(child);
 
         match &child_simp {
+            Node::Constant(x) if x.is_finite() => {
+                let result = x * x;
+                if result.is_finite() {
+                    Node::Constant(result)
+                } else {
+                    Node::Square(NodeBox::new(child_simp))
+                }
+            }
+
             // square(0) → 0
             Node::Constant(0.0) => Node::Constant(0.0),
 
@@ -383,6 +628,15 @@ impl Simplifier {
         let child_simp = self.simplify_once(child);
 
         match &child_simp {
+            Node::Constant(x) if x.is_finite() => {
+                let result = x * x * x;
+                if result.is_finite() {
+                    Node::Constant(result)
+                } else {
+                    Node::Cube(NodeBox::new(child_simp))
+                }
+            }
+
             // cube(0) → 0
             Node::Constant(0.0) => Node::Constant(0.0),
 
@@ -429,6 +683,76 @@ impl Simplifier {
             _ => false,
         }
     }
+
+    fn compare_nodes(&self, a: &Node, b: &Node) -> Ordering {
+        let rank_a = self.node_rank(a);
+        let rank_b = self.node_rank(b);
+
+        if rank_a != rank_b {
+            return rank_a.cmp(&rank_b);
+        }
+
+        match (a, b) {
+            (Node::Constant(ca), Node::Constant(cb)) => ca
+                .partial_cmp(cb)
+                .unwrap_or_else(|| ca.to_bits().cmp(&cb.to_bits())),
+            (Node::Variable(idx_a, _), Node::Variable(idx_b, _)) => idx_a.cmp(idx_b),
+
+            (Node::Sum(left_a, right_a), Node::Sum(left_b, right_b))
+            | (Node::Sub(left_a, right_a), Node::Sub(left_b, right_b))
+            | (Node::Mul(left_a, right_a), Node::Mul(left_b, right_b))
+            | (Node::Div(left_a, right_a), Node::Div(left_b, right_b))
+            | (Node::Pow(left_a, right_a), Node::Pow(left_b, right_b))
+            | (Node::Min(left_a, right_a), Node::Min(left_b, right_b))
+            | (Node::Max(left_a, right_a), Node::Max(left_b, right_b)) => {
+                let left_cmp = self.compare_nodes(left_a, left_b);
+                if left_cmp != Ordering::Equal {
+                    left_cmp
+                } else {
+                    self.compare_nodes(right_a, right_b)
+                }
+            }
+
+            (Node::Sin(child_a), Node::Sin(child_b))
+            | (Node::Cos(child_a), Node::Cos(child_b))
+            | (Node::Exp(child_a), Node::Exp(child_b))
+            | (Node::Log(child_a), Node::Log(child_b))
+            | (Node::Sqrt(child_a), Node::Sqrt(child_b))
+            | (Node::Abs(child_a), Node::Abs(child_b))
+            | (Node::ReLU(child_a), Node::ReLU(child_b))
+            | (Node::Tanh(child_a), Node::Tanh(child_b))
+            | (Node::Sigmoid(child_a), Node::Sigmoid(child_b))
+            | (Node::Square(child_a), Node::Square(child_b))
+            | (Node::Cube(child_a), Node::Cube(child_b)) => self.compare_nodes(child_a, child_b),
+
+            _ => Ordering::Equal,
+        }
+    }
+
+    fn node_rank(&self, node: &Node) -> u8 {
+        match node {
+            Node::Constant(_) => 0,
+            Node::Variable(_, _) => 1,
+            Node::Sum(_, _) => 2,
+            Node::Sub(_, _) => 3,
+            Node::Mul(_, _) => 4,
+            Node::Div(_, _) => 5,
+            Node::Pow(_, _) => 6,
+            Node::Min(_, _) => 7,
+            Node::Max(_, _) => 8,
+            Node::Cos(_) => 9,
+            Node::Sin(_) => 10,
+            Node::Exp(_) => 11,
+            Node::Log(_) => 12,
+            Node::Sqrt(_) => 13,
+            Node::Abs(_) => 14,
+            Node::ReLU(_) => 15,
+            Node::Tanh(_) => 16,
+            Node::Sigmoid(_) => 17,
+            Node::Square(_) => 18,
+            Node::Cube(_) => 19,
+        }
+    }
 }
 
 impl Default for Simplifier {
@@ -441,6 +765,508 @@ impl Default for Simplifier {
 mod tests {
     use super::*;
     use crate::nodes::{count_nodes, Node, NodeBox};
+
+    fn variable(index: usize, name: &str) -> Node {
+        Node::Variable(index, Some(name.to_string()))
+    }
+
+    fn assert_constant(node: &Node, expected: Fprec) {
+        match node {
+            Node::Constant(value) => {
+                assert!(
+                    (value - expected).abs() < 1e-4,
+                    "Expected constant {}, got {}",
+                    expected,
+                    value
+                );
+            }
+            _ => panic!("Expected constant {}, got {}", expected, node.describe()),
+        }
+    }
+
+    fn assert_same_tree(simplifier: &Simplifier, actual: &Node, expected: &Node) {
+        assert!(
+            simplifier.nodes_equal(actual, expected),
+            "Expected {}, got {}",
+            expected.describe(),
+            actual.describe()
+        );
+    }
+
+    fn count_matching(node: &Node, predicate: &impl Fn(&Node) -> bool) -> usize {
+        let here = usize::from(predicate(node));
+
+        here + match node {
+            Node::Constant(_) | Node::Variable(_, _) => 0,
+            Node::Sum(left, right)
+            | Node::Sub(left, right)
+            | Node::Mul(left, right)
+            | Node::Div(left, right)
+            | Node::Pow(left, right)
+            | Node::Min(left, right)
+            | Node::Max(left, right) => {
+                count_matching(left, predicate) + count_matching(right, predicate)
+            }
+            Node::Sin(child)
+            | Node::Cos(child)
+            | Node::Exp(child)
+            | Node::Log(child)
+            | Node::Sqrt(child)
+            | Node::Abs(child)
+            | Node::ReLU(child)
+            | Node::Tanh(child)
+            | Node::Sigmoid(child)
+            | Node::Square(child)
+            | Node::Cube(child) => count_matching(child, predicate),
+        }
+    }
+
+    fn eval_without_cache(node: &Node, row: &[Fprec]) -> Fprec {
+        match node {
+            Node::Constant(value) => *value,
+            Node::Variable(index, _) => row[*index],
+            Node::Sum(left, right) => {
+                eval_without_cache(left, row) + eval_without_cache(right, row)
+            }
+            Node::Sub(left, right) => {
+                eval_without_cache(left, row) - eval_without_cache(right, row)
+            }
+            Node::Mul(left, right) => {
+                eval_without_cache(left, row) * eval_without_cache(right, row)
+            }
+            Node::Div(left, right) => {
+                let denominator = eval_without_cache(right, row);
+                if denominator.abs() < Fprec::EPSILON {
+                    Fprec::INFINITY
+                } else {
+                    eval_without_cache(left, row) / denominator
+                }
+            }
+            Node::Sin(child) => eval_without_cache(child, row).sin(),
+            Node::Cos(child) => eval_without_cache(child, row).cos(),
+            Node::Exp(child) => eval_without_cache(child, row).exp(),
+            Node::Log(child) => {
+                let value = eval_without_cache(child, row);
+                if value <= 0.0 {
+                    Fprec::NEG_INFINITY
+                } else {
+                    value.ln()
+                }
+            }
+            Node::Pow(left, right) => {
+                eval_without_cache(left, row).powf(eval_without_cache(right, row))
+            }
+            Node::Sqrt(child) => {
+                let value = eval_without_cache(child, row);
+                if value < 0.0 {
+                    Fprec::NAN
+                } else {
+                    value.sqrt()
+                }
+            }
+            Node::Abs(child) => eval_without_cache(child, row).abs(),
+            Node::ReLU(child) => eval_without_cache(child, row).max(0.0),
+            Node::Tanh(child) => eval_without_cache(child, row).tanh(),
+            Node::Sigmoid(child) => {
+                let value = eval_without_cache(child, row);
+                1.0 / (1.0 + (-value).exp())
+            }
+            Node::Square(child) => {
+                let value = eval_without_cache(child, row);
+                value * value
+            }
+            Node::Cube(child) => {
+                let value = eval_without_cache(child, row);
+                value * value * value
+            }
+            Node::Min(left, right) => {
+                Fprec::min(eval_without_cache(left, row), eval_without_cache(right, row))
+            }
+            Node::Max(left, right) => {
+                Fprec::max(eval_without_cache(left, row), eval_without_cache(right, row))
+            }
+        }
+    }
+
+    fn assert_same_outputs(original: &Node, simplified: &Node, rows: &[Vec<Fprec>]) {
+        for row in rows {
+            let before = eval_without_cache(original, row);
+            let after = eval_without_cache(simplified, row);
+
+            if before.is_nan() {
+                assert!(
+                    after.is_nan(),
+                    "Expected NaN preservation on row {:?}, got {}",
+                    row,
+                    after
+                );
+            } else if before.is_infinite() {
+                assert!(
+                    after.is_infinite() && before.is_sign_positive() == after.is_sign_positive(),
+                    "Expected infinite value preservation on row {:?}, got {} instead of {}",
+                    row,
+                    after,
+                    before
+                );
+            } else {
+                assert!(
+                    (before - after).abs() < 1e-4,
+                    "Semantic mismatch on row {:?}: before={}, after={}",
+                    row,
+                    before,
+                    after
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_pysr_local_rewrites_reduce_to_canonical_linear_form() {
+        let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(20);
+
+        let x = variable(0, "x");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Sum(
+                NodeBox::new(x.clone()),
+                NodeBox::new(Node::Mul(
+                    NodeBox::new(Node::Constant(2.0)),
+                    NodeBox::new(x.clone()),
+                )),
+            )),
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Mul(
+                    NodeBox::new(Node::Constant(3.0)),
+                    NodeBox::new(x.clone()),
+                )),
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Constant(4.0)),
+                    NodeBox::new(Node::Constant(5.0)),
+                )),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let expected = Node::Sum(
+            NodeBox::new(Node::Constant(9.0)),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Constant(6.0)),
+                NodeBox::new(x.clone()),
+            )),
+        );
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_same_outputs(&expr, &simplified, &[vec![-2.0], vec![0.0], vec![3.5]]);
+    }
+
+    #[test]
+    fn test_pysr_constant_propagation_collapses_constant_subtrees() {
+        let simplifier = Simplifier::new().with_max_passes(20);
+
+        let expr = Node::Sum(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Constant(3.0)),
+                    NodeBox::new(Node::Constant(4.0)),
+                )),
+                NodeBox::new(Node::Sub(
+                    NodeBox::new(Node::Constant(2.0)),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+            )),
+            NodeBox::new(Node::Sin(NodeBox::new(Node::Constant(0.0)))),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+
+        assert_constant(&simplified, 7.0);
+        assert_same_outputs(&expr, &simplified, &[Vec::new()]);
+    }
+
+    #[test]
+    fn test_pysr_conservative_simplification_keeps_global_polynomial_structure() {
+        let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(50);
+
+        let x = variable(0, "x");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Pow(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+                NodeBox::new(Node::Constant(2.0)),
+            )),
+            NodeBox::new(Node::Pow(
+                NodeBox::new(Node::Sub(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+                NodeBox::new(Node::Constant(2.0)),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+
+        assert_eq!(count_nodes(&simplified), count_nodes(&expr));
+        assert_eq!(
+            count_matching(&simplified, &|node| matches!(node, Node::Pow(_, _))),
+            2,
+            "PySR-style simplification should keep the two local power nodes instead of expanding the identity"
+        );
+        assert_same_outputs(&expr, &simplified, &[vec![-2.0], vec![0.0], vec![3.0]]);
+    }
+
+    #[test]
+    fn test_pysr_conservative_simplification_does_not_apply_global_log_rules() {
+        let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(50);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let expr = Node::Exp(NodeBox::new(Node::Sum(
+            NodeBox::new(Node::Log(NodeBox::new(x.clone()))),
+            NodeBox::new(Node::Log(NodeBox::new(y.clone()))),
+        )));
+
+        let simplified = simplifier.simplify(&expr);
+
+        assert!(matches!(simplified, Node::Exp(_)), "Expected the outer exp to remain, got {}", simplified.describe());
+        assert_eq!(count_nodes(&simplified), count_nodes(&expr));
+        assert_same_outputs(&expr, &simplified, &[vec![1.0, 2.0], vec![3.0, 4.0]]);
+    }
+
+    #[test]
+    fn test_pysr_contract_zero_over_symbolic_denominator_is_guarded() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let x = variable(0, "x");
+        let expr = Node::Div(NodeBox::new(Node::Constant(0.0)), NodeBox::new(x));
+        let simplified = simplifier.simplify(&expr);
+
+        assert!(matches!(simplified, Node::Div(_, _)), "Expected guarded division, got {}", simplified.describe());
+        assert_same_outputs(&expr, &simplified, &[vec![0.0], vec![2.0]]);
+    }
+
+    #[test]
+    fn test_pysr_contract_self_division_is_guarded() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let x = variable(0, "x");
+        let expr = Node::Div(NodeBox::new(x.clone()), NodeBox::new(x));
+        let simplified = simplifier.simplify(&expr);
+
+        assert!(matches!(simplified, Node::Div(_, _)), "Expected guarded division, got {}", simplified.describe());
+        assert_same_outputs(&expr, &simplified, &[vec![0.0], vec![2.0]]);
+    }
+
+    #[test]
+    fn test_pysr_contract_exp_log_requires_domain_guard() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let x = variable(0, "x");
+        let expr = Node::Exp(NodeBox::new(Node::Log(NodeBox::new(x))));
+        let simplified = simplifier.simplify(&expr);
+
+        assert!(matches!(simplified, Node::Exp(_)), "Expected guarded inverse rewrite, got {}", simplified.describe());
+        assert_same_outputs(&expr, &simplified, &[vec![-1.0], vec![2.0]]);
+    }
+
+    #[test]
+    fn test_pysr_contract_log_exp_requires_overflow_guard() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let x = variable(0, "x");
+        let expr = Node::Log(NodeBox::new(Node::Exp(NodeBox::new(x.clone()))));
+        let simplified = simplifier.simplify(&expr);
+        let large_value: Fprec = if std::mem::size_of::<Fprec>() == 4 {
+            100.0
+        } else {
+            1000.0
+        };
+
+        assert_same_tree(&simplifier, &simplified, &expr);
+        assert_same_outputs(&expr, &simplified, &[vec![1.0], vec![large_value]]);
+    }
+
+    #[test]
+    fn test_pysr_contract_log_nonpositive_constants_remain_symbolic() {
+        let simplifier = Simplifier::new();
+
+        let zero_expr = Node::Log(NodeBox::new(Node::Constant(0.0)));
+        let negative_expr = Node::Log(NodeBox::new(Node::Constant(-1.0)));
+
+        let zero_simplified = simplifier.simplify(&zero_expr);
+        let negative_simplified = simplifier.simplify(&negative_expr);
+
+        assert_same_tree(&simplifier, &zero_simplified, &zero_expr);
+        assert_same_tree(&simplifier, &negative_simplified, &negative_expr);
+        assert_same_outputs(&zero_expr, &zero_simplified, &[Vec::new()]);
+        assert_same_outputs(&negative_expr, &negative_simplified, &[Vec::new()]);
+    }
+
+    #[test]
+    fn test_pysr_contract_sqrt_negative_constants_remain_symbolic() {
+        let simplifier = Simplifier::new();
+
+        let expr = Node::Sqrt(NodeBox::new(Node::Constant(-1.0)));
+        let simplified = simplifier.simplify(&expr);
+
+        assert_same_tree(&simplifier, &simplified, &expr);
+        assert_same_outputs(&expr, &simplified, &[Vec::new()]);
+    }
+
+    #[test]
+    fn test_pysr_contract_zero_pow_zero_is_not_folded() {
+        let simplifier = Simplifier::new();
+
+        let expr = Node::Pow(
+            NodeBox::new(Node::Constant(0.0)),
+            NodeBox::new(Node::Constant(0.0)),
+        );
+        let simplified = simplifier.simplify(&expr);
+
+        assert!(matches!(simplified, Node::Pow(_, _)), "Expected symbolic 0^0, got {}", simplified.describe());
+    }
+
+    #[test]
+    fn test_pysr_contract_constant_square_and_cube_are_folded() {
+        let simplifier = Simplifier::new();
+
+        let squared = simplifier.simplify(&Node::Square(NodeBox::new(Node::Constant(2.0))));
+        let cubed = simplifier.simplify(&Node::Cube(NodeBox::new(Node::Constant(-2.0))));
+
+        assert_constant(&squared, 4.0);
+        assert_constant(&cubed, -8.0);
+    }
+
+    #[test]
+    fn test_pysr_contract_min_max_are_canonicalized() {
+        let simplifier = Simplifier::new();
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+
+        let min_xy = simplifier.simplify(&Node::Min(NodeBox::new(x.clone()), NodeBox::new(y.clone())));
+        let min_yx = simplifier.simplify(&Node::Min(NodeBox::new(y.clone()), NodeBox::new(x.clone())));
+        let max_xy = simplifier.simplify(&Node::Max(NodeBox::new(x.clone()), NodeBox::new(y.clone())));
+        let max_yx = simplifier.simplify(&Node::Max(NodeBox::new(y.clone()), NodeBox::new(x.clone())));
+
+        assert_same_tree(&simplifier, &min_xy, &min_yx);
+        assert_same_tree(&simplifier, &max_xy, &max_yx);
+    }
+
+    #[test]
+    fn test_review_finding_epsilon_threshold_must_not_drop_nonzero_terms() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let small_nonzero = Fprec::EPSILON / 2.0;
+
+        let sum_expr = Node::Sum(
+            NodeBox::new(x.clone()),
+            NodeBox::new(Node::Constant(small_nonzero)),
+        );
+        let sum_expected = Node::Sum(
+            NodeBox::new(Node::Constant(small_nonzero)),
+            NodeBox::new(x.clone()),
+        );
+        let sum_simplified = simplifier.simplify(&sum_expr);
+        assert_same_tree(&simplifier, &sum_simplified, &sum_expected);
+
+        let scaled_expr = Node::Mul(
+            NodeBox::new(Node::Constant(small_nonzero)),
+            NodeBox::new(x.clone()),
+        );
+        let scaled_simplified = simplifier.simplify(&scaled_expr);
+        assert_same_tree(&simplifier, &scaled_simplified, &scaled_expr);
+        assert_same_outputs(&scaled_expr, &scaled_simplified, &[vec![1.0e8], vec![-1.0e8]]);
+
+        let powered_expr = Node::Mul(
+            NodeBox::new(Node::Pow(
+                NodeBox::new(x.clone()),
+                NodeBox::new(Node::Constant(small_nonzero)),
+            )),
+            NodeBox::new(y.clone()),
+        );
+        let powered_simplified = simplifier.simplify(&powered_expr);
+        assert_same_tree(&simplifier, &powered_simplified, &powered_expr);
+    }
+
+    #[test]
+    fn test_review_finding_near_zero_constant_division_must_remain_guarded() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+        let near_zero = Fprec::EPSILON / 2.0;
+
+        let zero_expr = Node::Div(
+            NodeBox::new(Node::Constant(0.0)),
+            NodeBox::new(Node::Constant(near_zero)),
+        );
+        let zero_simplified = simplifier.simplify(&zero_expr);
+        assert_same_tree(&simplifier, &zero_simplified, &zero_expr);
+        assert_same_outputs(&zero_expr, &zero_simplified, &[Vec::new()]);
+
+        let one_expr = Node::Div(
+            NodeBox::new(Node::Constant(1.0)),
+            NodeBox::new(Node::Constant(near_zero)),
+        );
+        let one_simplified = simplifier.simplify(&one_expr);
+        assert_same_tree(&simplifier, &one_simplified, &one_expr);
+        assert_same_outputs(&one_expr, &one_simplified, &[Vec::new()]);
+    }
+
+    #[test]
+    fn test_review_finding_self_cancellation_must_not_erase_nan_producers() {
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let expr = Node::Sub(
+            NodeBox::new(Node::Log(NodeBox::new(Node::Constant(0.0)))),
+            NodeBox::new(Node::Log(NodeBox::new(Node::Constant(0.0)))),
+        );
+        let simplified = simplifier.simplify(&expr);
+
+        assert_same_tree(&simplifier, &simplified, &expr);
+        assert_same_outputs(&expr, &simplified, &[Vec::new()]);
+    }
+
+    #[test]
+    fn test_review_finding_variable_names_must_not_affect_canonical_form() {
+        let simplifier = Simplifier::new();
+
+        let expr_a = Node::Sum(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(variable(2, "b")),
+                NodeBox::new(variable(3, "x")),
+            )),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(variable(0, "a")),
+                NodeBox::new(variable(1, "x")),
+            )),
+        );
+        let expr_b = Node::Sum(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(variable(2, "a")),
+                NodeBox::new(variable(3, "x")),
+            )),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(variable(0, "z")),
+                NodeBox::new(variable(1, "x")),
+            )),
+        );
+
+        assert!(
+            simplifier.nodes_equal(&expr_a, &expr_b),
+            "Precondition failed: nodes should differ only by variable labels"
+        );
+
+        let simplified_a = simplifier.simplify(&expr_a);
+        let simplified_b = simplifier.simplify(&expr_b);
+
+        assert!(
+            simplifier.nodes_equal(&simplified_a, &simplified_b),
+            "Variable names should not affect canonical form: left={}, right={}",
+            simplified_a.describe(),
+            simplified_b.describe()
+        );
+    }
 
     #[test]
     fn test_sum_simplification() {
@@ -528,315 +1354,501 @@ mod tests {
     // Test complessi con alberi più grandi
     
     #[test]
-    fn test_complex_polynomial_expansion() {
+    fn test_polynomial_identity_is_only_canonicalized_locally() {
         let simplifier = Simplifier::new().with_aggressive(true);
-        
-        // Costruisci: (x + 1)^2 + (x - 1)^2 = 2x^2 + 2
-        let x = Node::Variable(0, Some("x".to_string()));
-        let one = Node::Constant(1.0);
-        let two = Node::Constant(2.0);
-        
-        let x_plus_1 = Node::Sum(NodeBox::new(x.clone()), NodeBox::new(one.clone()));
-        let x_minus_1 = Node::Sub(NodeBox::new(x.clone()), NodeBox::new(one.clone()));
-        let x_plus_1_squared = Node::Pow(NodeBox::new(x_plus_1), NodeBox::new(two.clone()));
-        let x_minus_1_squared = Node::Pow(NodeBox::new(x_minus_1), NodeBox::new(two.clone()));
-        
-        let complex_expr = Node::Sum(NodeBox::new(x_plus_1_squared), NodeBox::new(x_minus_1_squared));
-        
-        println!("=== Test Complex Polynomial Expansion ===");
-        println!("Originale: {}", complex_expr.describe());
-        println!("Nodi originali: {}", count_nodes(&complex_expr));
-        
-        let simplified = simplifier.simplify(&complex_expr);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&complex_expr);
-        let simplified_size = count_nodes(&simplified);
-        
-        // Potrebbe semplificarsi significativamente (da ~15 nodi a molto meno) manon dovrebbe essere capace
-        assert!(simplified_size <= original_size, "L'espressione (x+1)^2 + (x-1)^2 potrebbe essere semplificata. Originale: {}, Semplificato: {}", original_size, simplified_size);
-        println!("✓ Semplificazione riuscita: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Pow(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+                NodeBox::new(Node::Constant(2.0)),
+            )),
+            NodeBox::new(Node::Pow(
+                NodeBox::new(Node::Sub(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+                NodeBox::new(Node::Constant(2.0)),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let expected = Node::Sum(
+            NodeBox::new(Node::Pow(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Constant(1.0)),
+                    NodeBox::new(x.clone()),
+                )),
+                NodeBox::new(Node::Constant(2.0)),
+            )),
+            NodeBox::new(Node::Pow(
+                NodeBox::new(Node::Sub(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+                NodeBox::new(Node::Constant(2.0)),
+            )),
+        );
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_eq!(count_nodes(&simplified), count_nodes(&expr));
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Pow(_, _))), 2);
+        assert_same_outputs(&expr, &simplified, &[vec![-2.0], vec![0.0], vec![3.0]]);
     }
-    
+
     #[test]
-    fn test_nested_trigonometric_simplification() {
+    fn test_duplicate_trigonometric_term_is_combined() {
         let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(50);
-        
-        // Costruisci: sin(x) * cos(y) + sin(x) * cos(y) = 2 * sin(x) * cos(y)
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        
-        let sin_x = Node::Sin(NodeBox::new(x));
-        let cos_y = Node::Cos(NodeBox::new(y));
-        
-        let term1 = Node::Mul(NodeBox::new(sin_x.clone()), NodeBox::new(cos_y.clone()));
-        let term2 = Node::Mul(NodeBox::new(sin_x), NodeBox::new(cos_y));
-        
-        let trig_expr = Node::Sum(NodeBox::new(term1), NodeBox::new(term2));
-        
-        println!("=== Test Nested Trigonometric Simplification ===");
-        println!("Originale: {}", trig_expr.describe());
-        println!("Nodi originali: {}", count_nodes(&trig_expr));
-        
-        let simplified = simplifier.simplify(&trig_expr);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&trig_expr);
-        let simplified_size = count_nodes(&simplified);
-        
-        // Dovrebbe almeno non peggiorare
-        assert!(simplified_size <= original_size, "L'espressione trigonometrica dovrebbe essere semplificata o invariata");
-        println!("✓ Test completato: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Sin(NodeBox::new(x.clone()))),
+                NodeBox::new(Node::Cos(NodeBox::new(y.clone()))),
+            )),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Sin(NodeBox::new(x.clone()))),
+                NodeBox::new(Node::Cos(NodeBox::new(y.clone()))),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let expected = Node::Mul(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Constant(2.0)),
+                NodeBox::new(Node::Cos(NodeBox::new(y.clone()))),
+            )),
+            NodeBox::new(Node::Sin(NodeBox::new(x.clone()))),
+        );
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Sin(_))), 1);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Cos(_))), 1);
+        assert_same_outputs(&expr, &simplified, &[vec![0.0, 0.0], vec![1.5, -0.3]]);
     }
-    
+
     #[test]
-    fn test_deep_arithmetic_redundancy() {
+    fn test_nested_linear_terms_are_collected() {
         let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(100);
-        
-        // Costruisci: x + 2*y + 3*x + y = 4*x + 3*y
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        let two = Node::Constant(2.0);
-        let three = Node::Constant(3.0);
-        
-        let two_y = Node::Mul(NodeBox::new(two), NodeBox::new(y.clone()));
-        let three_x = Node::Mul(NodeBox::new(three), NodeBox::new(x.clone()));
-        
-        // Costruisci l'espressione annidata: x + (2*y + (3*x + y))
-        let inner_sum = Node::Sum(NodeBox::new(three_x), NodeBox::new(y));
-        let middle_sum = Node::Sum(NodeBox::new(two_y), NodeBox::new(inner_sum));
-        let complex_tree = Node::Sum(NodeBox::new(x), NodeBox::new(middle_sum));
-        
-        println!("=== Test Deep Arithmetic Redundancy ===");
-        println!("Originale: {}", complex_tree.describe());
-        println!("Nodi originali: {}", count_nodes(&complex_tree));
-        
-        let simplified = simplifier.simplify(&complex_tree);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&complex_tree);
-        let simplified_size = count_nodes(&simplified);
-        
-        assert!(simplified_size <= original_size, "L'albero aritmetico dovrebbe essere semplificato o invariato");
-        println!("✓ Test completato: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let expr = Node::Sum(
+            NodeBox::new(x.clone()),
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Mul(
+                    NodeBox::new(Node::Constant(2.0)),
+                    NodeBox::new(y.clone()),
+                )),
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(Node::Constant(3.0)),
+                        NodeBox::new(x.clone()),
+                    )),
+                    NodeBox::new(y.clone()),
+                )),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let expected = Node::Sum(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Constant(4.0)),
+                NodeBox::new(x.clone()),
+            )),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Constant(3.0)),
+                NodeBox::new(y.clone()),
+            )),
+        );
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_same_outputs(&expr, &simplified, &[vec![0.0, 0.0], vec![2.0, -1.0]]);
     }
-    
+
     #[test]
-    fn test_logarithmic_exponential_composition() {
+    fn test_log_sum_inside_exp_is_left_unchanged() {
         let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(50);
-        
-        // Costruisci: exp(log(x) + log(y)) + sqrt(x^2) = x*y + |x| (se x ≥ 0)
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        let two = Node::Constant(2.0);
-        
-        let log_x = Node::Log(NodeBox::new(x.clone()));
-        let log_y = Node::Log(NodeBox::new(y));
-        let log_sum = Node::Sum(NodeBox::new(log_x), NodeBox::new(log_y));
-        let exp_log_sum = Node::Exp(NodeBox::new(log_sum));
-        
-        let x_squared = Node::Pow(NodeBox::new(x), NodeBox::new(two));
-        let sqrt_x_squared = Node::Sqrt(NodeBox::new(x_squared));
-        
-        let log_exp_expr = Node::Sum(NodeBox::new(exp_log_sum), NodeBox::new(sqrt_x_squared));
-        
-        println!("=== Test Logarithmic Exponential Composition ===");
-        println!("Originale: {}", log_exp_expr.describe());
-        println!("Nodi originali: {}", count_nodes(&log_exp_expr));
-        
-        let simplified = simplifier.simplify(&log_exp_expr);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&log_exp_expr);
-        let simplified_size = count_nodes(&simplified);
-        
-        assert!(simplified_size <= original_size, "L'espressione logaritmica dovrebbe essere semplificata o invariata");
-        println!("✓ Test completato: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Exp(NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Log(NodeBox::new(x.clone()))),
+                NodeBox::new(Node::Log(NodeBox::new(y.clone()))),
+            )))),
+            NodeBox::new(Node::Sqrt(NodeBox::new(Node::Pow(
+                NodeBox::new(x.clone()),
+                NodeBox::new(Node::Constant(2.0)),
+            )))),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+
+        assert_same_tree(&simplifier, &simplified, &expr);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Log(_))), 2);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Exp(_))), 1);
+        assert_same_outputs(&expr, &simplified, &[vec![1.0, 2.0], vec![3.0, 4.0]]);
     }
-    
+
     #[test]
-    fn test_large_mixed_operations_tree() {
+    fn test_mixed_tree_removes_local_neutral_and_idempotent_nodes() {
         let simplifier = Simplifier::new().with_aggressive(true).with_max_passes(100);
-        
-        // Costruisci un albero grande con operazioni miste che si dovrebbe semplificare
-        // abs(x) + x*1 + 0*y + max(z,z) + min(w,w) + sin(0) + cos(0) = abs(x) + x + z + w + 1
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        let z = Node::Variable(2, Some("z".to_string()));
-        let w = Node::Variable(3, Some("w".to_string()));
-        let zero = Node::Constant(0.0);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let z = variable(2, "z");
+        let w = variable(3, "w");
         let one = Node::Constant(1.0);
-        
-        let abs_x = Node::Abs(NodeBox::new(x.clone()));
-        let x_times_one = Node::Mul(NodeBox::new(x), NodeBox::new(one.clone()));
-        let zero_times_y = Node::Mul(NodeBox::new(zero.clone()), NodeBox::new(y));
-        let max_z_z = Node::Max(NodeBox::new(z.clone()), NodeBox::new(z));
-        let min_w_w = Node::Min(NodeBox::new(w.clone()), NodeBox::new(w));
-        let sin_zero = Node::Sin(NodeBox::new(zero));
-        let cos_zero = Node::Cos(NodeBox::new(one.clone()));
-        
-        // Costruisci albero annidato
-        let part1 = Node::Sum(NodeBox::new(abs_x), NodeBox::new(x_times_one));
-        let part2 = Node::Sum(NodeBox::new(zero_times_y), NodeBox::new(max_z_z));
-        let part3 = Node::Sum(NodeBox::new(min_w_w), NodeBox::new(sin_zero));
-        let part4 = Node::Sum(NodeBox::new(cos_zero), NodeBox::new(one));
-        
-        let combined1 = Node::Sum(NodeBox::new(part1), NodeBox::new(part2));
-        let combined2 = Node::Sum(NodeBox::new(part3), NodeBox::new(part4));
-        let complex_mixed = Node::Sum(NodeBox::new(combined1), NodeBox::new(combined2));
-        
-        println!("=== Test Large Mixed Operations Tree ===");
-        println!("Originale: {}", complex_mixed.describe());
-        println!("Nodi originali: {}", count_nodes(&complex_mixed));
-        
-        let simplified = simplifier.simplify(&complex_mixed);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&complex_mixed);
-        let simplified_size = count_nodes(&simplified);
-        
-        // L'albero dovrebbe essere significativamente semplificato
-        assert!(simplified_size < original_size, "L'albero misto dovrebbe essere semplificato. Originale: {}, Semplificato: {}", original_size, simplified_size);
-        println!("✓ Semplificazione significativa: {} → {} nodi\n", original_size, simplified_size);
+        let expr = Node::Sum(
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Abs(NodeBox::new(x.clone()))),
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(x.clone()),
+                        NodeBox::new(one.clone()),
+                    )),
+                )),
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(Node::Constant(0.0)),
+                        NodeBox::new(y.clone()),
+                    )),
+                    NodeBox::new(Node::Max(
+                        NodeBox::new(z.clone()),
+                        NodeBox::new(z.clone()),
+                    )),
+                )),
+            )),
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Min(
+                        NodeBox::new(w.clone()),
+                        NodeBox::new(w.clone()),
+                    )),
+                    NodeBox::new(Node::Sin(NodeBox::new(Node::Constant(0.0)))),
+                )),
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Cos(NodeBox::new(one.clone()))),
+                    NodeBox::new(one.clone()),
+                )),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let cosine_input: Fprec = 1.0;
+        let expected = Node::Sum(
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Sum(
+                        NodeBox::new(Node::Constant(cosine_input.cos() + 1.0)),
+                        NodeBox::new(x.clone()),
+                    )),
+                    NodeBox::new(z.clone()),
+                )),
+                NodeBox::new(w.clone()),
+            )),
+            NodeBox::new(Node::Abs(NodeBox::new(x.clone()))),
+        );
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Max(_, _))), 0);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Min(_, _))), 0);
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Sin(_))), 0);
+        assert_same_outputs(&expr, &simplified, &[vec![2.0, 7.0, -1.0, 3.0], vec![-2.0, 1.0, 4.0, -5.0]]);
     }
-    
+
     #[test]
-    fn test_polynomial_factorization() {
+    fn test_polynomial_terms_are_reordered_without_factorization() {
         let simplifier = Simplifier::new().with_max_passes(200);
-        
-        // Costruisci: x^3 + 3*x^2*y + 3*x*y^2 + y^3 = (x + y)^3
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        let three = Node::Constant(3.0);
-        
-        // x^3
-        let x_cubed = Node::Pow(NodeBox::new(x.clone()), NodeBox::new(three.clone()));
-        
-        // 3*x^2*y
-        let x_squared = Node::Pow(NodeBox::new(x.clone()), NodeBox::new(Node::Constant(2.0)));
-        let x_squared_y = Node::Mul(NodeBox::new(x_squared), NodeBox::new(y.clone()));
-        let three_x_squared_y = Node::Mul(NodeBox::new(three.clone()), NodeBox::new(x_squared_y));
-        
-        // 3*x*y^2
-        let y_squared = Node::Pow(NodeBox::new(y.clone()), NodeBox::new(Node::Constant(2.0)));
-        let x_y_squared = Node::Mul(NodeBox::new(x), NodeBox::new(y_squared));
-        let three_x_y_squared = Node::Mul(NodeBox::new(three), NodeBox::new(x_y_squared));
-        
-        // y^3
-        let y_cubed = Node::Pow(NodeBox::new(y), NodeBox::new(Node::Constant(3.0)));
-        
-        // Combina tutto
-        let term1_2 = Node::Sum(NodeBox::new(x_cubed), NodeBox::new(three_x_squared_y));
-        let term3_4 = Node::Sum(NodeBox::new(three_x_y_squared), NodeBox::new(y_cubed));
-        let polynomial = Node::Sum(NodeBox::new(term1_2), NodeBox::new(term3_4));
-        
-        println!("=== Test Polynomial Factorization ===");
-        println!("Originale: {}", polynomial.describe());
-        println!("Nodi originali: {}", count_nodes(&polynomial));
-        
-        let simplified = simplifier.simplify(&polynomial);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&polynomial);
-        let simplified_size = count_nodes(&simplified);
-        
-        // Anche se la fattorizzazione completa potrebbe non avvenire, 
-        // dovrebbe esserci almeno qualche semplificazione
-        assert!(simplified_size <= original_size, "Il polinomio dovrebbe essere semplificato o invariato");
-        println!("✓ Test completato: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Pow(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(3.0)),
+                )),
+                NodeBox::new(Node::Mul(
+                    NodeBox::new(Node::Constant(3.0)),
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(Node::Pow(
+                            NodeBox::new(x.clone()),
+                            NodeBox::new(Node::Constant(2.0)),
+                        )),
+                        NodeBox::new(y.clone()),
+                    )),
+                )),
+            )),
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Mul(
+                    NodeBox::new(Node::Constant(3.0)),
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(x.clone()),
+                        NodeBox::new(Node::Pow(
+                            NodeBox::new(y.clone()),
+                            NodeBox::new(Node::Constant(2.0)),
+                        )),
+                    )),
+                )),
+                NodeBox::new(Node::Pow(
+                    NodeBox::new(y.clone()),
+                    NodeBox::new(Node::Constant(3.0)),
+                )),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let expected = Node::Sum(
+            NodeBox::new(Node::Sum(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(Node::Mul(
+                            NodeBox::new(Node::Constant(3.0)),
+                            NodeBox::new(x.clone()),
+                        )),
+                        NodeBox::new(Node::Pow(
+                            NodeBox::new(y.clone()),
+                            NodeBox::new(Node::Constant(2.0)),
+                        )),
+                    )),
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(Node::Mul(
+                            NodeBox::new(Node::Constant(3.0)),
+                            NodeBox::new(y.clone()),
+                        )),
+                        NodeBox::new(Node::Pow(
+                            NodeBox::new(x.clone()),
+                            NodeBox::new(Node::Constant(2.0)),
+                        )),
+                    )),
+                )),
+                NodeBox::new(Node::Pow(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(3.0)),
+                )),
+            )),
+            NodeBox::new(Node::Pow(
+                NodeBox::new(y.clone()),
+                NodeBox::new(Node::Constant(3.0)),
+            )),
+        );
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_eq!(count_nodes(&simplified), count_nodes(&expr));
+        assert_eq!(count_matching(&simplified, &|node| matches!(node, Node::Pow(_, _))), 4);
+        assert_same_outputs(&expr, &simplified, &[vec![1.0, 2.0], vec![-1.0, 3.0]]);
     }
-    
+
     #[test]
-    fn test_recursive_nested_operations() {
+    fn test_nested_neutral_elements_collapse_to_product() {
         let simplifier = Simplifier::new().with_max_passes(150);
-        
-        // Costruisci un albero profondamente annidato ma semplificabile
-        // ((x * 1) + 0) * ((y + 0) / 1) + (z * 0) = x * y
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        let z = Node::Variable(2, Some("z".to_string()));
-        let zero = Node::Constant(0.0);
-        let one = Node::Constant(1.0);
-        
-        // Prima parte: (x * 1) + 0
-        let x_times_one = Node::Mul(NodeBox::new(x), NodeBox::new(one.clone()));
-        let first_part = Node::Sum(NodeBox::new(x_times_one), NodeBox::new(zero.clone()));
-        
-        // Seconda parte: (y + 0) / 1
-        let y_plus_zero = Node::Sum(NodeBox::new(y), NodeBox::new(zero.clone()));
-        let second_part = Node::Div(NodeBox::new(y_plus_zero), NodeBox::new(one));
-        
-        // Terza parte: z * 0
-        let third_part = Node::Mul(NodeBox::new(z), NodeBox::new(zero));
-        
-        // Combina: prima_parte * seconda_parte + terza_parte
-        let multiplication = Node::Mul(NodeBox::new(first_part), NodeBox::new(second_part));
-        let nested_tree = Node::Sum(NodeBox::new(multiplication), NodeBox::new(third_part));
-        
-        println!("=== Test Recursive Nested Operations ===");
-        println!("Originale: {}", nested_tree.describe());
-        println!("Nodi originali: {}", count_nodes(&nested_tree));
-        
-        let simplified = simplifier.simplify(&nested_tree);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&nested_tree);
-        let simplified_size = count_nodes(&simplified);
-        
-        // Dovrebbe semplificarsi drasticamente (da ~15 nodi a ~3 per x*y)
-        assert!(simplified_size < original_size / 2, "L'albero annidato dovrebbe essere drasticamente semplificato. Originale: {}, Semplificato: {}", original_size, simplified_size);
-        println!("✓ Semplificazione drastica: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let z = variable(2, "z");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(Node::Mul(
+                        NodeBox::new(x.clone()),
+                        NodeBox::new(Node::Constant(1.0)),
+                    )),
+                    NodeBox::new(Node::Constant(0.0)),
+                )),
+                NodeBox::new(Node::Div(
+                    NodeBox::new(Node::Sum(
+                        NodeBox::new(y.clone()),
+                        NodeBox::new(Node::Constant(0.0)),
+                    )),
+                    NodeBox::new(Node::Constant(1.0)),
+                )),
+            )),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(z.clone()),
+                NodeBox::new(Node::Constant(0.0)),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+        let expected = Node::Mul(NodeBox::new(x.clone()), NodeBox::new(y.clone()));
+
+        assert_same_tree(&simplifier, &simplified, &expected);
+        assert_eq!(count_nodes(&simplified), 3);
+        assert_same_outputs(&expr, &simplified, &[vec![2.0, 3.0, 4.0], vec![-1.0, 5.0, 0.0]]);
     }
-    
+
     #[test]
-    fn test_algebraic_identity_simplification() {
+    fn test_global_algebraic_identity_is_left_unchanged() {
         let simplifier = Simplifier::new().with_aggressive(true);
-        
-        // Costruisci: x^2 - y^2 + (x+y)*(x-y) = 2*(x^2 - y^2) = 2*x^2 - 2*y^2
-        let x = Node::Variable(0, Some("x".to_string()));
-        let y = Node::Variable(1, Some("y".to_string()));
-        let two = Node::Constant(2.0);
-        
-        let x_squared = Node::Pow(NodeBox::new(x.clone()), NodeBox::new(two.clone()));
-        let y_squared = Node::Pow(NodeBox::new(y.clone()), NodeBox::new(two));
-        let x2_minus_y2 = Node::Sub(NodeBox::new(x_squared), NodeBox::new(y_squared));
-        
-        let x_plus_y = Node::Sum(NodeBox::new(x.clone()), NodeBox::new(y.clone()));
-        let x_minus_y = Node::Sub(NodeBox::new(x), NodeBox::new(y));
-        let difference_product = Node::Mul(NodeBox::new(x_plus_y), NodeBox::new(x_minus_y));
-        
-        let algebraic_expr = Node::Sum(NodeBox::new(x2_minus_y2), NodeBox::new(difference_product));
-        
-        println!("=== Test Algebraic Identity Simplification ===");
-        println!("Originale: {}", algebraic_expr.describe());
-        println!("Nodi originali: {}", count_nodes(&algebraic_expr));
-        
-        let simplified = simplifier.simplify(&algebraic_expr);
-        
-        println!("Semplificato: {}", simplified.describe());
-        println!("Nodi semplificati: {}", count_nodes(&simplified));
-        
-        let original_size = count_nodes(&algebraic_expr);
-        let simplified_size = count_nodes(&simplified);
-        
-        // L'identità algebrica dovrebbe permettere semplificazioni
-        assert!(simplified_size <= original_size, "L'identità algebrica dovrebbe essere semplificata o invariata");
-        println!("✓ Test completato: {} → {} nodi\n", original_size, simplified_size);
+
+        let x = variable(0, "x");
+        let y = variable(1, "y");
+        let expr = Node::Sum(
+            NodeBox::new(Node::Sub(
+                NodeBox::new(Node::Pow(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(Node::Constant(2.0)),
+                )),
+                NodeBox::new(Node::Pow(
+                    NodeBox::new(y.clone()),
+                    NodeBox::new(Node::Constant(2.0)),
+                )),
+            )),
+            NodeBox::new(Node::Mul(
+                NodeBox::new(Node::Sum(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(y.clone()),
+                )),
+                NodeBox::new(Node::Sub(
+                    NodeBox::new(x.clone()),
+                    NodeBox::new(y.clone()),
+                )),
+            )),
+        );
+
+        let simplified = simplifier.simplify(&expr);
+
+        assert_same_tree(&simplifier, &simplified, &expr);
+        assert_eq!(count_nodes(&simplified), count_nodes(&expr));
+        assert_same_outputs(&expr, &simplified, &[vec![2.0, 1.0], vec![3.0, -1.0]]);
     }
 
 
+    #[test]
+    fn test_canonicalization_commutativity() {
+        let simplifier = Simplifier::new();
+
+        let x = Node::Variable(0, Some("x".to_string()));
+        let y = Node::Variable(1, Some("y".to_string()));
+
+        // Test x + y vs y + x
+        let sum1 = Node::Sum(NodeBox::new(x.clone()), NodeBox::new(y.clone()));
+        let sum2 = Node::Sum(NodeBox::new(y.clone()), NodeBox::new(x.clone()));
+
+        let s1 = simplifier.simplify(&sum1);
+        let s2 = simplifier.simplify(&sum2);
+
+        assert!(simplifier.nodes_equal(&s1, &s2), "La somma non è commutativa: {} != {}", s1.describe(), s2.describe());
+
+        // Test x * y vs y * x
+        let mul1 = Node::Mul(NodeBox::new(x.clone()), NodeBox::new(y.clone()));
+        let mul2 = Node::Mul(NodeBox::new(y.clone()), NodeBox::new(x.clone()));
+
+        let m1 = simplifier.simplify(&mul1);
+        let m2 = simplifier.simplify(&mul2);
+
+        assert!(simplifier.nodes_equal(&m1, &m2), "La moltiplicazione non è commutativa");
+    }
+
+    #[test]
+    fn test_canonicalization_associativity_and_constants() {
+        let simplifier = Simplifier::new();
+
+        let x = Node::Variable(0, Some("x".to_string()));
+        let one = Node::Constant(1.0);
+        let two = Node::Constant(2.0);
+        let three = Node::Constant(3.0);
+
+        // (x + 1) + 2  -> dovrebbe diventare 3 + x (o x + 3 a seconda dell'ordinamento interno)
+        // Grazie al flattening, le costanti 1 e 2 dovrebbero sommarsi
+        let inner = Node::Sum(NodeBox::new(x.clone()), NodeBox::new(one));
+        let expr = Node::Sum(NodeBox::new(inner), NodeBox::new(two));
+
+        let simplified = simplifier.simplify(&expr);
+
+        // Ci aspettiamo una somma tra una costante (3) e x
+        match simplified {
+            Node::Sum(l, r) => {
+                let has_three = matches!(l.as_ref(), Node::Constant(v) if (v - 3.0).abs() < 1e-6) ||
+                    matches!(r.as_ref(), Node::Constant(v) if (v - 3.0).abs() < 1e-6);
+                let has_x = matches!(l.as_ref(), Node::Variable(0, _)) ||
+                    matches!(r.as_ref(), Node::Variable(0, _));
+
+                assert!(has_three && has_x, "Costanti non raggruppate correttamente: atteso 3+x, ottenuto {}", expr.describe());
+            },
+            _ => panic!("Risultato inatteso: {}", simplified.describe()),
+        }
+
+        // Test moltiplicazione sparsa: 2 * (x * 3) -> 6 * x
+        let inner_mul = Node::Mul(NodeBox::new(x.clone()), NodeBox::new(three));
+        let expr_mul = Node::Mul(NodeBox::new(Node::Constant(2.0)), NodeBox::new(inner_mul));
+
+        let simplified_mul = simplifier.simplify(&expr_mul);
+        match simplified_mul {
+            Node::Mul(l, r) => {
+                let has_six = matches!(l.as_ref(), Node::Constant(v) if (v - 6.0).abs() < 1e-6) ||
+                    matches!(r.as_ref(), Node::Constant(v) if (v - 6.0).abs() < 1e-6);
+                assert!(has_six, "Costanti moltiplicative non raggruppate: {}", expr_mul.describe());
+            },
+            _ => panic!("Risultato moltipicazione inatteso"),
+        }
+    }
+
+    #[test]
+    fn test_n_ary_grouping() {
+        // Richiede aggressive per trasformare x+x+x in 3*x
+        let simplifier = Simplifier::new().with_aggressive(true);
+
+        let x = Node::Variable(0, Some("x".to_string()));
+
+        // Costruisci x + x + x
+        let sum2 = Node::Sum(NodeBox::new(x.clone()), NodeBox::new(x.clone()));
+        let sum3 = Node::Sum(NodeBox::new(sum2), NodeBox::new(x.clone()));
+
+        let simplified = simplifier.simplify(&sum3);
+
+        // Ci aspettiamo 3 * x
+        match &simplified {
+            Node::Mul(l, r) => {
+                let check = match (l.as_ref(), r.as_ref()) {
+                    (Node::Constant(c), Node::Variable(0, _)) => *c == 3.0,
+                    (Node::Variable(0, _), Node::Constant(c)) => *c == 3.0,
+                    _ => false
+                };
+                assert!(check, "Raggruppamento n-ario fallito: atteso 3*x, ottenuto {}", simplified.describe());
+            },
+            _ => panic!("Attesa moltiplicazione per raggruppamento, ottenuto: {}", simplified.describe()),
+        }
+    }
+
+    #[test]
+    fn test_complex_canonical_sorting() {
+        let simplifier = Simplifier::new();
+
+        let a = Node::Variable(0, Some("a".to_string()));
+        let b = Node::Variable(1, Some("b".to_string()));
+        let c = Node::Variable(2, Some("c".to_string()));
+
+        // (c + a) + b
+        let expr1 = Node::Sum(
+            NodeBox::new(Node::Sum(NodeBox::new(c.clone()), NodeBox::new(a.clone()))),
+            NodeBox::new(b.clone())
+        );
+
+        // a + (b + c)
+        let expr2 = Node::Sum(
+            NodeBox::new(a.clone()),
+            NodeBox::new(Node::Sum(NodeBox::new(b.clone()), NodeBox::new(c.clone())))
+        );
+
+        // (b + a) + c
+        let expr3 = Node::Sum(
+            NodeBox::new(Node::Sum(NodeBox::new(b.clone()), NodeBox::new(a.clone()))),
+            NodeBox::new(c.clone())
+        );
+
+        let s1 = simplifier.simplify(&expr1);
+        let s2 = simplifier.simplify(&expr2);
+        let s3 = simplifier.simplify(&expr3);
+
+        // Tutte devono convergere alla stessa identica struttura
+        assert!(simplifier.nodes_equal(&s1, &s2), "Ordine canonico fallito 1 vs 2");
+        assert!(simplifier.nodes_equal(&s2, &s3), "Ordine canonico fallito 2 vs 3");
+    }
 }

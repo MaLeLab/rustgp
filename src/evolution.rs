@@ -610,7 +610,7 @@ fn evaluate_individual(
 pub fn simplify_individual(node: &Node) -> Node {
     let simplifier = Simplifier::new()
         .with_max_passes(200)
-        .with_aggressive(true);
+        .with_aggressive(false);
 
     simplifier.simplify(node)
 }
