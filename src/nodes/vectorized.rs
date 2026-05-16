@@ -5,164 +5,201 @@ use super::core::Node;
 use crate::types::Fprec;
 
 pub trait VectorizedEval {
-    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Vec<Fprec>;
-    fn eval_vectorized_cached(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Array1<Fprec>;
+    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, context: EvaluationContext, out: &mut Array1<Fprec>, pool: &mut Vec<Array1<Fprec>>);
 
+}
+
+fn take_temp(pool: &mut Vec<Array1<Fprec>>, len: usize) -> Array1<Fprec> {
+    pool.pop().unwrap_or_else(|| Array1::zeros(len))
+}
+
+fn give_temp(pool: &mut Vec<Array1<Fprec>>, buf: Array1<Fprec>) {
+    pool.push(buf);
 }
 
 impl VectorizedEval for Node {
 
-    fn eval_vectorized_cached(&self, data: ArrayView2<Fprec>, context: EvaluationContext) -> Array1<Fprec> {
+    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, context: EvaluationContext, out: &mut Array1<Fprec>, pool: &mut Vec<Array1<Fprec>>) {
+        if !self.is_leaf() {
+            let node_hash = self.calculate_hash();
+            let cache_key = create_vector_cache_key(context, node_hash);
 
-        let node_hash = self.calculate_hash();
-        let cache_key = create_vector_cache_key(context, node_hash);
+            // Check if result is already in cache
+            if let Some(cached_result) = get_vector_cache(&cache_key) {
+                out.assign(&cached_result);
+                return;
+            }
 
-        // Check if result is already in cache
-        if let Some(cached_result) = get_vector_cache(&cache_key) {
-            return cached_result;
+            // Calculate result using cached evaluation on children
+            match self {
+
+                Node::Sum(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut rhs = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut rhs, pool);
+
+                    *out += &rhs;
+                    give_temp(pool, rhs);
+                },
+
+                Node::Sub(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut rhs = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut rhs, pool);
+
+                    *out -= &rhs;
+                    give_temp(pool, rhs);
+                },
+
+                Node::Mul(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut rhs = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut rhs, pool);
+
+                    Zip::from(&mut *out)
+                        .and(&rhs)
+                        .for_each(|o, &r| *o *= r);
+
+                    give_temp(pool, rhs);
+                },
+
+                Node::Div(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut rhs = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut rhs, pool);
+
+                    Zip::from(&mut *out)
+                        .and(&rhs)
+                        .for_each(|o, &r| {
+                            *o = if r.abs() < Fprec::EPSILON {
+                                Fprec::INFINITY
+                            } else {
+                                *o / r
+                            };
+                        });
+
+                    give_temp(pool, rhs);
+                },
+
+                Node::Sin(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| x.sin());
+                },
+
+                Node::Cos(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| x.cos());
+                },
+
+                Node::Exp(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| x.exp());
+                },
+
+                Node::Log(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| {
+                        if x <= 0.0 { Fprec::NEG_INFINITY } else { x.ln() }
+                    });
+                },
+
+                Node::Sqrt(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| {
+                        if x < 0.0 { Fprec::NAN } else { x.sqrt() }
+                    });
+                },
+
+                Node::Abs(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| x.abs());
+                },
+
+                Node::ReLU(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| if x < 0.0 { 0.0 } else { x });
+                },
+
+                Node::Tanh(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| x.tanh());
+                },
+
+                Node::Sigmoid(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| 1.0 / (1.0 + (-x).exp()));
+                },
+
+                Node::Square(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x| x * x);
+                },
+
+                Node::Cube(node) => {
+                    node.eval_batch_vectorized(data, context, out, pool);
+                    out.mapv_inplace(|x|  x * x * x);
+                },
+
+                Node::Pow(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut exponent = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut exponent, pool);
+
+                    Zip::from(&mut *out)
+                        .and(&exponent)
+                        .for_each(|b, &e| {
+                            *b = b.powf(e);
+                        });
+
+                    give_temp(pool, exponent);
+                },
+
+                Node::Min(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut right_vals = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut right_vals, pool);
+
+                    Zip::from(&mut *out)
+                        .and(&right_vals)
+                        .for_each(|b, &r| {
+                            *b = Fprec::min(*b, r);
+                        });
+
+                    give_temp(pool, right_vals);
+                },
+
+                Node::Max(left, right) => {
+                    left.eval_batch_vectorized(data, context, out, pool);
+
+                    let mut right_vals = take_temp(pool, out.len());
+                    right.eval_batch_vectorized(data, context, &mut right_vals, pool);
+
+                    Zip::from(&mut *out)
+                        .and(&right_vals)
+                        .for_each(|b, &r| {
+                            *b = Fprec::max(*b, r);
+                        });
+
+                    give_temp(pool, right_vals);
+                },
+
+                Node::Constant(val) => out.fill(*val),
+                Node::Variable(index, _) => out.assign(&data.column(*index)),
+                _ => unreachable!(),
+            };
+            // Save result in cache
+            put_vector_cache(cache_key, out.clone());
+            return;
         }
 
-        // Calculate result using cached evaluation on children
-        let result = match self {
-            Node::Constant(val) => Array1::from_elem(data.nrows(), *val),
-
-            Node::Variable(index, _) => {
-                if *index < data.ncols() {
-                    data.column(*index).to_owned()
-                } else {
-                    panic!("Variable index out of bounds");
-                }
-            },
-
-            Node::Sum(left, right) => {
-                let left_vals = left.eval_vectorized_cached(data, context);
-                let right_vals = right.eval_vectorized_cached(data, context);
-                &left_vals + &right_vals
-            },
-
-            Node::Sub(left, right) => {
-                let left_vals = left.eval_vectorized_cached(data, context);
-                let right_vals = right.eval_vectorized_cached(data, context);
-                &left_vals - &right_vals
-            },
-
-            Node::Mul(left, right) => {
-                let left_vals = left.eval_vectorized_cached(data, context);
-                let right_vals = right.eval_vectorized_cached(data, context);
-                &left_vals * &right_vals
-            },
-
-
-            Node::Div(left, right) => {
-                let numerator = left.eval_vectorized_cached(data, context);
-                let denominator = right.eval_vectorized_cached(data, context);
-                Zip::from(&numerator)
-                    .and(&denominator)
-                    .map_collect(|&n, &d| {
-                        if d.abs() < Fprec::EPSILON {
-                            Fprec::INFINITY
-                        } else {
-                            n / d
-                        }
-                    })
-            },
-
-            Node::Sin(node) => {
-                let mut vals = node.eval_vectorized_cached(data, context);
-                vals.mapv_inplace(|x| x.sin());
-                vals
-            },
-
-            Node::Cos(node) => {
-                let mut vals = node.eval_vectorized_cached(data, context);
-                vals.mapv_inplace(|x| x.cos());
-                vals
-            },
-
-            Node::Exp(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x.exp())
-            },
-
-            Node::Log(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| {
-                    if x <= 0.0 { Fprec::NEG_INFINITY } else { x.ln() }
-                })
-            },
-
-            Node::Sqrt(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| {
-                    if x < 0.0 { Fprec::NAN } else { x.sqrt() }
-                })
-            },
-
-            Node::Abs(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x.abs())
-            },
-
-            Node::ReLU(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| if x < 0.0 { 0.0 } else { x })
-            },
-
-            Node::Tanh(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x.tanh())
-            },
-
-            Node::Sigmoid(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| 1.0 / (1.0 + (-x).exp()))
-            },
-
-            Node::Square(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x * x)
-            },
-
-            Node::Cube(node) => {
-                node.eval_vectorized_cached(data, context).mapv(|x| x * x * x)
-            },
-
-            Node::Pow(left, right) => {
-                let base = left.eval_vectorized_cached(data, context);
-                let exponent = right.eval_vectorized_cached(data, context);
-                base.into_iter()
-                    .zip(exponent.into_iter())
-                    .map(|(b, e)| b.powf(e))
-                    .collect::<Array1<Fprec>>()
-            },
-
-            Node::Min(left, right) => {
-                let left_vals = left.eval_vectorized_cached(data, context);
-                let right_vals = right.eval_vectorized_cached(data, context);
-                Array1::from_iter(
-                    left_vals.iter()
-                        .zip(right_vals.iter())
-                        .map(|(&l, &r)| Fprec::min(l, r))
-                )
-            },
-
-            Node::Max(left, right) => {
-                let left_vals = left.eval_vectorized_cached(data, context);
-                let right_vals = right.eval_vectorized_cached(data, context);
-                Array1::from_iter(
-                    left_vals.iter()
-                        .zip(right_vals.iter())
-                        .map(|(&l, &r)| Fprec::max(l, r))
-                )
-            },
-        };
-        if self.is_leaf() {
-            return result;
-        }
-        // Save result in cache
-        put_vector_cache(cache_key, result.clone());
-        result
     }
 
-
-    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, evaluation_context: EvaluationContext) -> Vec<Fprec> {
-        if data.is_empty() {
-            return Vec::new();
-        }
-        self.eval_vectorized_cached(data, evaluation_context).into_raw_vec()
-    }
 }
 
 pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {

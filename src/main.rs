@@ -295,7 +295,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(&"Vectorized mode activated!".green()));
 
         #[cfg(not(feature = "vectorized"))]
-        println!("{}", surround(&"Scalar mode activated!".yellow()));
+        println!("{}", surround!(&"Scalar mode activated!".yellow()));
 
         #[cfg(feature = "float32")]
         println!("{}", surround!(&"32-bit precision".cyan()));

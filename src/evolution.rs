@@ -20,6 +20,7 @@ use crate::types::Fprec;
 use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
 use std::sync::Arc;
+use ndarray::{Array1, ArrayView2};
 use crate::config::EvolutionParams;
 
 pub fn evolve(
@@ -30,7 +31,7 @@ pub fn evolve(
     params.notifier.notify(EvolutionEvent::PopulationInitStart {
         total_size: params.population_size
     });
-    let is_multi = params.fitness_function.n_objectives() < 2;
+    let is_multi = params.fitness_function.n_objectives() >= 2;
 
     #[cfg(feature = "vectorized")]
     let (vect_data, target_vec) = {
@@ -50,6 +51,14 @@ pub fn evolve(
             .collect::<Vec<Fprec>>();
         (vect_validation, target)
     };
+    #[cfg(feature = "vectorized")]
+    let training_data = &vect_data;
+    #[cfg(feature = "vectorized")]
+    let validation_data = &vect_validation;
+    #[cfg(feature = "vectorized")]
+    let mut validation_scratch = Array1::<Fprec>::zeros(vect_validation.nrows());
+    #[cfg(feature = "vectorized")]
+    let mut validation_pool: Vec<Array1<Fprec>> = Vec::new();
     
     let mut population: Vec<Individual> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -77,9 +86,9 @@ pub fn evolve(
                 });
             }
         }
+        #[cfg(not(feature = "vectorized"))]
         tobe.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
-            #[cfg(not(feature = "vectorized"))]
             let fitness = evaluate_individual(
                 individual,
                 &training,
@@ -87,14 +96,33 @@ pub fn evolve(
                 EvaluationContext::Training,
                 fitness_function.as_ref(),
             );
-            #[cfg(feature = "vectorized")]
-            let fitness = evaluate_individual(
-                individual,
-                vect_data.clone(),
-                &target_vec,
-                EvaluationContext::Training,
-                params.fitness_function.as_ref(),
-            );
+
+            ind.fitness = Some(fitness);
+            let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
+
+            params.notifier.notify(EvolutionEvent::PopulationInitProgress {
+                current: current,
+                total: params.population_size,
+            });
+
+        });
+        #[cfg(feature = "vectorized")]
+        tobe.par_iter_mut().for_each_init(
+            || (
+                Array1::<Fprec>::zeros(training_data.nrows()),
+                Vec::<Array1<Fprec>>::new(),
+            ),
+            |(scratch, pool) , ind| {
+                let individual = &ind.tree;
+                let fitness = evaluate_individual(
+                    individual,
+                    training_data.view(),
+                    &target_vec,
+                    EvaluationContext::Training,
+                    params.fitness_function.as_ref(),
+                    scratch,
+                    pool,
+                );
 
             ind.fitness = Some(fitness);
             let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
@@ -154,10 +182,12 @@ pub fn evolve(
         for val_metric in params.val_metrics.iter() {
             val_results.push(evaluate_individual(
                 &population[0].tree,
-                vect_validation.clone(),
+                validation_data.view(),
                 &target_validation_vec,
                 EvaluationContext::Validation,
                 val_metric.as_ref(),
+                &mut validation_scratch,
+                &mut validation_pool,
             ));
         }
 
@@ -214,9 +244,9 @@ pub fn evolve(
             }
         }
 
+        #[cfg(not(feature = "vectorized"))]
         new_population.par_iter_mut().for_each(|ind| {
             let individual = &ind.tree;
-            #[cfg(not(feature = "vectorized"))]
             let fitness = evaluate_individual(
                 individual,
                 &training,
@@ -224,13 +254,24 @@ pub fn evolve(
                 EvaluationContext::Training,
                 fitness_function.as_ref(),
             );
-            #[cfg(feature = "vectorized")]
+            ind.fitness = Some(fitness);
+        });
+        #[cfg(feature = "vectorized")]
+        new_population.par_iter_mut().for_each_init(
+            || (
+                Array1::<Fprec>::zeros(training_data.nrows()),
+                Vec::<Array1<Fprec>>::new(),
+            ),
+            |(scratch,pool), ind| {
+            let individual = &ind.tree;
             let fitness = evaluate_individual(
                 individual,
-                vect_data.clone(),
+                training_data.view(),
                 &target_vec,
                 EvaluationContext::Training,
                 params.fitness_function.as_ref(),
+                scratch,
+                pool,
             );
             ind.fitness = Some(fitness);
         });
@@ -329,10 +370,12 @@ pub fn evolve(
     for val_metric in params.val_metrics.iter() {
         best_validation.push(crate::evolution::evaluate_individual(
             &best_individual,
-            vect_validation.clone(),
+            validation_data.view(),
             &target_validation_vec,
             EvaluationContext::Validation,
             val_metric.as_ref(),
+            &mut validation_scratch,
+            &mut validation_pool
         ));
     }
 
@@ -539,13 +582,19 @@ fn evaluate_individual(
 #[cfg(feature = "vectorized")]
 fn evaluate_individual(
     individual: &Node,
-    data: Array2<Fprec>,
+    data: ArrayView2<'_, Fprec>,
     target: &Vec<Fprec>,
     context: EvaluationContext,
     fitness_fn: &dyn FitnessFunction,
+    out: &mut Array1<Fprec>,
+    pool: &mut Vec<Array1<Fprec>>,
 ) -> Vec<Fprec> {
-    let predictions = individual.eval_batch_vectorized(data.view(), context);
-    fitness_fn.evaluate(&predictions, target, individual)
+    let predictions = individual.eval_batch_vectorized(data, context, out, pool);
+    let pred_slice = out
+        .as_slice()
+        .expect("vectorized predictions should be contiguous");
+
+    fitness_fn.evaluate(pred_slice, target, individual)
 }
 
 pub fn simplify_individual(node: &Node) -> Node {
