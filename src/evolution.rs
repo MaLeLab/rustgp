@@ -1,3 +1,4 @@
+use std::cmp::min;
 use crate::Individual;
 use crate::fitness::FitnessFunction;
 #[cfg(feature = "vectorized")]
@@ -21,6 +22,7 @@ use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
 use std::sync::Arc;
 use ndarray::{Array1, ArrayView2};
+use rand::seq::index::sample;
 use crate::config::EvolutionParams;
 use crate::nodes::core::HashMemo;
 
@@ -547,10 +549,11 @@ pub fn calculate_pareto_fronts_parallel(population: &Vec<Individual>) -> Vec<Vec
     fronts
 }
 
-fn tournament(mut rng: &mut impl Rng, pop_size: usize) -> usize {
-    let mut nums: Vec<usize> = (0..pop_size).collect();
-    nums.shuffle(&mut rng);
-    let selected: usize = nums[0..7].iter().min().map(|&x| x).unwrap_or(0);
+fn tournament(rng: &mut impl Rng, pop_size: usize) -> usize {
+    assert!(pop_size > 0);
+
+    let nums = sample(rng, pop_size, min(7,pop_size));
+    let selected = nums.iter().min().unwrap();
     selected
 }
 
