@@ -422,26 +422,46 @@ fn population_pareto_sort(population: &mut Vec<Individual>, n_cores: usize) {
         }
     }
 
-    population.sort_by(|a, b| {
-        let a_hash = a.tree.calculate_hash();
-        let b_hash = b.tree.calculate_hash();
+    let mut front_of = vec![usize::MAX; population.len()];
+    for (front_idx, front_indices) in fronts.iter().enumerate() {
+        for &individual_idx in front_indices {
+            front_of[individual_idx] = front_idx;
+        }
+    }
 
-        let a_front = individual_to_front.get(&a_hash).unwrap_or(&usize::MAX);
-        let b_front = individual_to_front.get(&b_hash).unwrap_or(&usize::MAX);
-        let front_cmp = a_front.cmp(b_front);
-
+    let wf = vec![Fprec::INFINITY];
+    let mut order: Vec<usize> = (0..population.len()).collect();
+    order.sort_by(|&a, &b| {
+        let front_cmp = front_of[a].cmp(&front_of[b]);
         if front_cmp == std::cmp::Ordering::Equal {
-            let wf = vec![Fprec::INFINITY];
-            // A parità di fronte, ordina lessicograficamente
-            let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
-            let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
+            let a_fitness = population[a].fitness.as_ref().unwrap_or(&wf);
+            let b_fitness = population[b].fitness.as_ref().unwrap_or(&wf);
             a_fitness
-                .partial_cmp(&b_fitness)
+                .partial_cmp(b_fitness)
                 .unwrap_or(std::cmp::Ordering::Equal)
         } else {
             front_cmp
         }
     });
+
+    // Applica la permutazione riordinando `population` in place.
+    apply_permutation(population, &order);
+}
+
+fn apply_permutation<T>(items: &mut Vec<T>, order: &[usize]) {
+    debug_assert_eq!(items.len(), order.len());
+
+    let mut pos: Vec<usize> = vec![0; order.len()];
+    for (new_idx, &old_idx) in order.iter().enumerate() {
+        pos[old_idx] = new_idx;
+    }
+    for i in 0..items.len() {
+        while pos[i] != i {
+            let target = pos[i];
+            items.swap(i, target);
+            pos.swap(i, target);
+        }
+    }
 }
 
 pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> {
