@@ -32,7 +32,8 @@ The genetic programming application can be run from the command line with variou
 
 ### Basic Usage
 ```bash
-cargo build --release --features vectorized,float32
+# Default features are vectorized + float32, so no --features flag is needed
+cargo build --release
 # Example based on CSV dataset
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header
 # Example with TSV file (tab-separated)
@@ -43,82 +44,85 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
 # Personalized configuration of cache for optimized performance
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-size 50000
-# Interactive TUI Mode**
+# Interactive TUI Mode
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output-type tui
 # CSV logging for evolution metrics
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv-output results.csv --csv-metrics fitness,diversity,time
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv-output results.csv --csv-metrics best_fitness,diversity,generation_time
 # Expression simplification enabled
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
 # Multiple validation metrics tracking
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --val-metrics mse,mae
 # Age-based population management
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --age-limit 10
-
 ```
 
 ### Advanced Examples
 ```bash
-# Evolution with custom parameters, optimized cache and ACLength fitness (default)
-cargo run -- 
---dataset experiments/housing.csv 
---variables 0,1,2,3,4 
---target 5 
---header 
---pop 1000 
---generations 500 
---cores 8 
---cache-size 200000
-# Using fixed seed with restricted function set, reduced cache and MAE fitness
-cargo run -- 
---dataset data/regression.csv 
---variables 0,1,2 
---target 3 
---header 
---seed 42 
---pop 500 
---generations 300 
---fset sum,sub,mul,div 
---fitness mae 
---cache-size 25000
-# Specifying training and validation ranges with maximized cache and R² fitness
-cargo run -- 
---dataset data/large_dataset.csv 
---variables 0,1,2,3 
---target 4 
---header 
---range 0:800 
---validation 800:1000 
---pop 750 
---generations 400 
---fset sin,cos,exp,log 
---fitness rsquared 
---cache-size 500000
-# TUI Mode with Custom Configuration**
-cargo run --
---dataset data/experiment.csv
---variables 0,1,2,3
---target 4
---header
---output-type tui
---pop 1000
---generations 300
---fitness rsquared
-# CSV logging with comprehensive metrics
-cargo run --
---dataset data/experiment.csv
---variables 0,1,2,3
---target 4
---header
---csv-output evolution_log.csv
---csv-metrics fitness,diversity,time,cache_hits
---pop 800
---generations 500
+# Evolution with custom parameters, optimized cache and default fitness (mse_depth)
+cargo run -- \
+  --dataset experiments/housing.csv \
+  --variables 0,1,2,3,4 \
+  --target 5 \
+  --header \
+  --pop 1000 \
+  --generations 500 \
+  --cores 8 \
+  --cache-size 200000
 
+# Using fixed seed with restricted function set, reduced cache and MAE fitness
+cargo run -- \
+  --dataset data/regression.csv \
+  --variables 0,1,2 \
+  --target 3 \
+  --header \
+  --seed 42 \
+  --pop 500 \
+  --generations 300 \
+  --fset sum,sub,mul,div \
+  --fitness mae \
+  --cache-size 25000
+
+# Specifying training and validation ranges with maximized cache and R² fitness.
+# Both ranges are inclusive, so 0:799 and 800:999 split 1000 rows without overlap.
+cargo run -- \
+  --dataset data/large_dataset.csv \
+  --variables 0,1,2,3 \
+  --target 4 \
+  --header \
+  --range 0:799 \
+  --validation 800:999 \
+  --pop 750 \
+  --generations 400 \
+  --fset sin,cos,exp,log \
+  --fitness rsquared \
+  --cache-size 500000
+
+# TUI Mode with Custom Configuration
+cargo run -- \
+  --dataset data/experiment.csv \
+  --variables 0,1,2,3 \
+  --target 4 \
+  --header \
+  --output-type tui \
+  --pop 1000 \
+  --generations 300 \
+  --fitness rsquared
+
+# CSV logging with comprehensive metrics
+cargo run -- \
+  --dataset data/experiment.csv \
+  --variables 0,1,2,3 \
+  --target 4 \
+  --header \
+  --csv-output evolution_log.csv \
+  --csv-metrics best_fitness,diversity,generation_time,cache_hit_ratio \
+  --pop 800 \
+  --generations 500
 ```
 
 ### Progress Bar Control
 ```bash
-## Progress bar on stdout instead of stderr
+# Progress bar on stdout instead of stderr
 cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --pstdout
 # Completely disable the progress bar
 cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-progress
@@ -137,19 +141,19 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--pop`       | `-p` | Population size                                      | 500           |
 | `--generations` | `-g` | Number of generations                                | 200           |
 | `--cores`     | `-c` | Number of CPU cores to use                           | All available |
-| `--seed`      |  | Random seed for reproducibility                      | Random        |
-| `--range`     | `-r` | Training data range (start:end)                      | All data      |
-| `--validation` | `-w` | Validation data range (start:end)                    | All data      |
+| `--seed`      |  | Random seed for reproducibility                      | 12345         |
+| `--range`     | `-r` | Training data range `start:end`, both ends inclusive | All data      |
+| `--validation` | `-w` | Validation data range `start:end`, both ends inclusive | All data    |
 | `--fset`      | `-f` | Custom function set (comma-separated)                | All functions |
-| `--fitness`   |  | Fitness function type                                | ac_length     |
-| `--cache-size` |  | LRU cache size for expression evaluation             | 100000        |
+| `--fitness`   |  | Fitness function type                                | mse_depth     |
+| `--cache-size` |  | LRU cache size for expression evaluation             | 10000         |
 | `--output-type` |  | Output mode: progress, tui, empty                    | progress      |
 | `--pstdout`   |  | Show progress bar on stdout                          | false         |
 | `--no-progress` |  | Disable progress bar                                 | false         |
 | `--csv-output` |  | CSV file path for logging evolution metrics          | None          |
-| `--csv-metrics` |  | Comma-separated list of metrics to log               | All metrics   |
+| `--csv-metrics` |  | Comma-separated list of metrics to log               | See below     |
 | `--simplify`  |  | Enable expression simplification during evolution    | false         |
-| `--val-metrics` |  | Multiple validation metrics (comma-separated)        | None          |
+| `--val-metrics` |  | Multiple validation metrics (comma-separated)        | mse           |
 | `--age-limit` |  | Maximum age for individuals before removal           | -1 (disabled) |
 | `--generation-logging-step` | | Tells how often to log generation info               | 1             |
 | `--init-min-depth` | | Minimum initial depth            | 2            |
@@ -157,53 +161,66 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--max-depth` | | Maximum acceptable depth             | 15            |
 | `--depth-wise-sampling` | | During variation operations, first a random depth is sampled and then a random node in that depth is sampled, if disabled, a random node is sampled directly (deeper level nodes are more likely to be sampled in full trees)             | false            |
 
+Note on `--range` / `--validation`: both bounds are **inclusive** and `end` must be
+strictly less than the number of data rows, so a 1000-row dataset accepts at most
+`--range 0:999`. Training and validation ranges are independent and may overlap.
 
 ### Fitness Function Options
-The `--fitness` parameter allows you to select different fitness evaluation methods:
+The `--fitness` parameter allows you to select different fitness evaluation methods.
+An unrecognized name is rejected with an error listing the valid ones.
+
+All fitness values are **minimized**, including the correlation-based and R² ones:
+`rsquared` returns `1 - r²` and `ac` returns `1 - |corr|`, so lower is always better
+and a perfect fit scores 0. Non-finite results are mapped to infinity.
+
 **Available Fitness Functions:**
-- `default`, `ac_length` - **Absolute Correlation Fitness with Length** - Multi-objective combining AC and individual length
-- `ac` - **Absolute Correlation Fitness** - Measures the correlation between predictions and expected target
+- `default`, `mse_depth` - **Mean Squared Error and Node Count** - Multi-objective combining MSE and the number of nodes. This is the default when `--fitness` is omitted
 - `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
 - `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
-- `rsquared`, `r2` - **R-squared** - Coefficient of determination (maximizes explained variance)
+- `rsquared`, `r2` - **R-squared** - Coefficient of determination, returned as `1 - r²`
 - `mse_length` - **Mean Squared Error and Length** - Multi-objective combining MSE and individual length
 - `mae_length` - **Mean Absolute Error and Length** - Multi-objective combining MAE and individual length
 - `r2_length_depth` - **R-squared, Length, and Depth** - Multi-objective combining R-squared, individual length, and tree depth
+- `ac` - **Absolute Correlation Fitness** - Measures the correlation between predictions and expected target
+- `ac_length` - **Absolute Correlation Fitness with Length** - Multi-objective combining AC and individual length
+
+Note that `mse_depth` counts tree nodes while the `_length` variants use the length of
+the printed expression, so their second objective is on a different scale.
 
 **Fitness Function Characteristics:**
 ``` bash
-# MSE (Mean Squared Error) - Sensibile agli outlier
+# MSE (Mean Squared Error) - sensitive to outliers
 --fitness mse
 
-# MAE (Mean Absolute Error) - Robusto agli outlier
+# MAE (Mean Absolute Error) - robust to outliers
 --fitness mae
 
-# R² (Coefficient of Determination) - Misura la varianza spiegata
+# R² (Coefficient of Determination) - measures explained variance
 --fitness rsquared
 --fitness r2
 ```
 **Examples with Different Fitness Functions:**
 ``` bash
-# Regressione robusta agli outlier con MAE
-cargo run --
---dataset noisy_data.csv
---variables 0,1,2
---target 3
---header
---fitness mae
---pop 800
---generations 300
+# Outlier-robust regression with MAE
+cargo run -- \
+  --dataset noisy_data.csv \
+  --variables 0,1,2 \
+  --target 3 \
+  --header \
+  --fitness mae \
+  --pop 800 \
+  --generations 300
 
-# Massimizzazione della varianza spiegata con R²
-cargo run --
---dataset scientific_data.csv
---variables 0,1,2,3,4
---target 5
---header
---fitness rsquared
---fset sum,mul,div,exp,log
+# Maximizing explained variance with R²
+cargo run -- \
+  --dataset scientific_data.csv \
+  --variables 0,1,2,3,4 \
+  --target 5 \
+  --header \
+  --fitness rsquared \
+  --fset sum,mul,div,exp,log
 
-# Confronto di fitness functions per lo stesso dataset
+# Comparing fitness functions on the same dataset
 cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness ac
 cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mse
 cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mae
@@ -216,7 +233,7 @@ The `--fset` parameter allows you to restrict the available mathematical operati
 - `sum`, `add`, `+` - Addition
 - `sub`, `subtract`, `-` - Subtraction
 - `mul`, `multiply`, `*` - Multiplication
-- `div`, `divide`, - Division `/`
+- `div`, `divide`, `/` - Division
 - `pow`, `power`, `^` - Power/Exponentiation
 - `min` - Minimum of two values 
 - `max` - Maximum of two values
@@ -230,125 +247,147 @@ The `--fset` parameter allows you to restrict the available mathematical operati
 - `log`, `logarithm` - Natural logarithm
 
 **Non-Linear Activation Functions:**
-- `relu`, `relu` - ReLU function
-- `sigmoid`, `sigmoid` - Sigmoid function
-- `tanh`, `tanh` - Hyperbolic Tangent
+- `relu` - ReLU function
+- `sigmoid` - Sigmoid function
+- `tanh` - Hyperbolic Tangent
 
 **Other Functions:**
-- `sqrt`, - Square root `square_root`
+- `sqrt`, `square_root` - Square root
 - `abs`, `absolute` - Absolute value
-- `square`, `square` - Square
-- `cube`, `cube` - Cube
+- `square` - Square
+- `cube` - Cube
+
+Names are matched case-insensitively, duplicates are collapsed, and an unrecognized
+name is rejected with an error.
 
 **Examples:**
 ``` bash
-# Solo operazioni aritmetiche di base
+# Basic arithmetic only
 --fset sum,sub,mul,div
 
-# Solo funzioni trigonometriche
+# Trigonometric functions only
 --fset sin,cos
 
-# Mix di aritmetica e funzioni avanzate
+# Mix of arithmetic and advanced functions
 --fset sum,mul,exp,log,sqrt
 
-# Function set completo (equivalente al default)
---fset sum,sub,mul,div,pow,min,max,sin,cos,exp,log,sqrt,abs
+# Complete function set (equivalent to the default)
+--fset sum,sub,mul,div,pow,min,max,sin,cos,exp,log,sqrt,abs,relu,tanh,sigmoid,square,cube
 ```
 
 ### Dataset Format
 
-The application expects CSV or TSV files with numerical data:
+The application expects CSV or TSV files with numerical data. There is no comment
+syntax: every line is parsed as data, except the first one when `--header` is passed.
+
+Example with header (`--header`, separator auto-detected as `,` from the `.csv` extension):
 ```csv
-# Example with header
-x1,x2,x3,target 
+x1,x2,x3,target
 1.0,2.5,3.2,7.7
 2.1,1.8,4.1,8.0
 3.5,0.9,2.7,7.2
 ```
 
+Example without header, tab-separated (auto-detected from the `.tsv` extension —
+the fields below are separated by real tabs, not spaces):
 ```tsv
-# Example without header (TSV)
-1.0 2.5 3.2 7.7 
-2.1 1.8 4.1 8.0 
-3.5 0.9 2.7 7.2
+1.0	2.5	3.2	7.7
+2.1	1.8	4.1	8.0
+3.5	0.9	2.7	7.2
 ```
 
+Separator auto-detection only looks at the file extension: `.tsv` maps to tab and
+everything else to comma. Use `--separator` for any other layout, for example
+`--separator ' '` for space-separated files.
+
 ### CSV Metrics Options
-The `--csv-metrics` parameter allows you to specify which metrics to log:
-- `fitness` - Best fitness value per generation
-- `diversity` - Population diversity metrics
-- `time` - Generation execution time
-- `cache_hits` - Cache hit ratio statistics
-- `generation` - Generation number
+The `--csv-metrics` parameter allows you to specify which metrics to log. An
+unrecognized name is rejected with an error listing the valid ones:
+- `best_fitness` - Best fitness value per generation (all objectives)
+- `diversity` - Population diversity percentage
+- `training_fitness` - Fitness of the best individual on training data
+- `validation_fitness` - One entry per `--val-metrics` metric, `;`-separated
+- `generation_time` - Generation execution time, logged as `generation_time_ms`
+- `cache_hit_ratio` - Cache hit ratio statistics
+- `best_individual` - Printed expression of the best individual
 - `population_size` - Current population size
+- `generation` - Generation number
+
+When `--csv-output` is given without `--csv-metrics`, the default set is
+`best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual`.
+A `generation` column is always written first, regardless of the selected metrics.
+Rows are written every `--generation-logging-step` generations, plus the last one.
 
 
 ### Real-world Examples
 ``` bash
-# Boston Housing Dataset con function set ottimizzato e fitness MSE
-cargo run --
---dataset datasets/boston_housing.csv
---variables 0,1,2,3,4,5,6,7,8,9,10,11,12
---target 13
---header
---pop 1000
---generations 500
---cores 16
---fset sum,sub,mul,div,sqrt,log
---fitness mse
+# Boston Housing Dataset with optimized function set and MSE fitness
+cargo run -- \
+  --dataset datasets/boston_housing.csv \
+  --variables 0,1,2,3,4,5,6,7,8,9,10,11,12 \
+  --target 13 \
+  --header \
+  --pop 1000 \
+  --generations 500 \
+  --cores 16 \
+  --fset sum,sub,mul,div,sqrt,log \
+  --fitness mse
 
-# Iris Dataset con solo operazioni lineari e fitness MAE
-cargo run --
---dataset datasets/iris.csv
---variables 0,1,3
---target 2
---header
---separator ','
---pop 300
---generations 150
---fset sum,sub,mul
---fitness mae
+# Iris Dataset with linear operations only and MAE fitness
+cargo run -- \
+  --dataset datasets/iris.csv \
+  --variables 0,1,3 \
+  --target 2 \
+  --header \
+  --separator ',' \
+  --pop 300 \
+  --generations 150 \
+  --fset sum,sub,mul \
+  --fitness mae
 
-# Time Series con funzioni trigonometriche e fitness R²
-cargo run --
---dataset data/stock_prices.csv
---variables 1,2,3,4,5
---target 6
---header
---range 0:1000
---validation 1000:1200
---seed 12345
---pop 800
---generations 400
---fset sum,mul,sin,cos,exp
---fitness rsquared
+# Time series with trigonometric functions and R² fitness
+cargo run -- \
+  --dataset data/stock_prices.csv \
+  --variables 1,2,3,4,5 \
+  --target 6 \
+  --header \
+  --range 0:999 \
+  --validation 1000:1199 \
+  --seed 12345 \
+  --pop 800 \
+  --generations 400 \
+  --fset sum,mul,sin,cos,exp \
+  --fitness rsquared
 ```
 
 
 ### Performance Tuning
 ``` bash
-# High-performance configuration per grandi dataset
-cargo run --release --
---dataset large_data.csv
---variables 0,1,2,3,4,5,6,7,8,9
---target 10
---header
---pop 2000
---generations 1000
---cores 32
---range 0:8000
---validation 8000:10000
---fset sum,mul,div,sqrt
+# High-performance configuration for large datasets
+cargo run --release -- \
+  --dataset large_data.csv \
+  --variables 0,1,2,3,4,5,6,7,8,9 \
+  --target 10 \
+  --header \
+  --pop 2000 \
+  --generations 1000 \
+  --cores 32 \
+  --range 0:7999 \
+  --validation 8000:9999 \
+  --fset sum,mul,div,sqrt
 
-# Quick test run con function set minimo
-cargo run --
---dataset test_data.csv
---variables 0,1
---target 2
---pop 100
---generations 50
---fset sum,mul
+# Quick test run with a minimal function set
+cargo run --release -- \
+  --dataset test_data.csv \
+  --variables 0,1 \
+  --target 2 \
+  --pop 100 \
+  --generations 50 \
+  --fset sum,mul
 ```
+
+Real runs should always use `--release`; debug builds are far slower for evolution.
+For batch and benchmark runs, add `--no-progress` or `--output-type empty`.
 
 ### TUI Mode Features
 The new **Terminal User Interface (TUI)** mode provides an interactive experience with:
@@ -361,48 +400,81 @@ The new **Terminal User Interface (TUI)** mode provides an interactive experienc
 - **Validation metrics** - Side-by-side comparison of training and validation performance
 
 ### Build Options
+
+The default features are `vectorized` + `float32`, so a plain `cargo build --release`
+already gives you vectorized evaluation at 32-bit precision. Note that `--features`
+*adds* to the defaults rather than replacing them: to turn a default off you need
+`--no-default-features`.
+
+| Feature | Effect |
+| --- | --- |
+| `vectorized` (default) | `ndarray`-based batch evaluation over all rows |
+| `float32` (default) | `Fprec = f32` instead of `f64` |
+
 ``` bash
-# Standard build (64-bit precision)
+# Standard build: vectorized, 32-bit precision
 cargo build --release
 
-# With vectorized operations (if available)
-cargo build --release --features vectorized
+# Vectorized with 64-bit precision
+cargo build --release --no-default-features --features vectorized
 
-# With 32-bit precision for memory efficiency
-cargo build --release --features float32
-
-# Combined features for maximum optimization
-cargo build --release --features vectorized,float32
-
-# Run with specific features
-cargo run --release --features vectorized,float32 -- \
---dataset data.csv \
---variables 0,1,2 \
---target 3 \
---header \
---fset sum,sub,mul,div,pow
+# Run with 64-bit precision
+cargo run --release --no-default-features --features vectorized -- \
+  --dataset data.csv \
+  --variables 0,1,2 \
+  --target 3 \
+  --header \
+  --fset sum,sub,mul,div,pow
 ```
+
+> **Note:** the scalar (non-`vectorized`) path does not currently compile.
+> `cargo check --no-default-features` fails with 12 `E0425` errors, because the
+> `#[cfg(not(feature = "vectorized"))]` blocks in `src/evolution.rs` still reference
+> free variables that were moved into `EvolutionParams`. Only the two vectorized
+> configurations above are usable today.
 
 ## Configuration Files
 
 The application now supports TOML configuration files for easier parameter management:
 
+Keys use **underscores**, matching the long option names with `-` replaced by `_`
+(`--output-type` becomes `output_type`). Unknown keys are silently ignored, so a
+misspelled key produces no error and no effect — double-check spelling.
+
 ### Example Configuration File (config.toml)
-```toml 
-dataset = "data.csv" 
-variables = [0, 1, 2] # Variable columns target = 3 # Target column header = true # File has header separator = "," # Field separator
+```toml
+# Dataset
+dataset = "data.csv"
+variables = [0, 1, 2]   # Variable columns
+target = 3              # Target column
+header = true           # File has header
+separator = ","         # Field separator
+
 # Evolution parameters
-pop = 1000 # Population size generations = 500 # Number of generations cores = 4 # CPU cores to use seed = 42 # Seed for reproducibility
-# Data ranges
-range = [0, 800] # Training range validation = [800, 1000] # Validation range
+pop = 1000              # Population size
+generations = 500       # Number of generations
+cores = 4               # CPU cores to use
+seed = 42               # Seed for reproducibility
+
+# Data ranges (inclusive on both ends)
+range = [0, 799]        # Training range
+validation = [800, 999] # Validation range
+
 # Custom functions
 fset = ["sum", "mul", "sin", "cos", "exp", "log"]
+
 # Fitness and output
-fitness = "ac_length" # Fitness function type output-type = "progress" # Output mode no_progress = false # Hide progress bar pstdout = false # Progress to stdout cache-size = 100000 # Cache size
+fitness = "ac_length"       # Fitness function type
+val_metrics = ["mse", "mae"]
+output_type = "progress"    # Output mode: progress, tui, empty
+no_progress = false         # Hide progress bar
+pstdout = false             # Progress to stdout
+cache_size = 100000         # Cache size
+
 # CSV logging
-csv-output = "results.csv"
-csv-metrics = ["fitness", "diversity", "time"]
-``` 
+csv_output = "results.csv"
+csv_metrics = ["best_fitness", "diversity", "generation_time"]
+```
 
 ### Using Configuration Files
 ```bash
@@ -418,18 +490,21 @@ cargo run -- --config experiments/housing.toml --output-type tui
 
 
 ## Dependencies
-- rand (0.9.1) - Random number generation for mutations and selections **rand**
-- rayon (1.10.0) - Parallel computation for population evolution **rayon**
-- ndarray (0.15.6) - N-dimensional arrays for data handling **ndarray**
-- clap (4.5.40) - Command line argument parsing **clap**
-- indicatiff (0.17.11) - Progress bars and status indicators **indicatif**
-- num_cpus (1.17.0) - CPU core detection for optimal parallelization **num_cpus**
-- anyhow (1.0.98) - Simplified error handling and propagation **anyhow**
-- once_cell (1.21.3) - Thread-safe lazy static initialization **once_cell**
-- lru (0.12.5) - LRU cache implementation for performance optimization **lru**
-- ratatui (0.28) - Terminal User Interface framework **ratatui**
-- crossterm (0.27) - ross-platform terminal manipulation **crossterm**
-- tikv-jemallocator (0.6.0) - High-performance memory allocator **jemallocator**
+- **rand** (0.9.1) - Random number generation for mutations and selections
+- **rayon** (1.10.0) - Parallel computation for population evolution
+- **ndarray** (0.15.6) - N-dimensional arrays for data handling
+- **clap** (4.5.40) - Command line argument parsing
+- **indicatif** (0.17.11) - Progress bars and status indicators
+- **num_cpus** (1.17.0) - CPU core detection for optimal parallelization
+- **anyhow** (1.0.98) - Simplified error handling and propagation
+- **once_cell** (1.21.3) - Thread-safe lazy static initialization
+- **lru** (0.12.5) - LRU cache implementation for performance optimization
+- **ratatui** (0.28.1) - Terminal User Interface framework
+- **crossterm** (0.27.0) - Cross-platform terminal manipulation
+- **tikv-jemallocator** (0.6.0) - High-performance memory allocator
+- **toml** (0.8.23) - TOML configuration file parsing
+- **serde** (1.0.219) - Deserialization of the configuration file
+- **rustc-hash** (2.1.2) - Fast hashing (FxHasher) for structural tree hashes
 
 
 

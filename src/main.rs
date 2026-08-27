@@ -61,9 +61,9 @@ struct Args {
     validation: Option<Vec<usize>>,
     #[arg(short = 'f', long, value_delimiter = ',', help = "Custom function set (e.g.: sum,mul,sin,cos)")]
     fset: Option<Vec<String>>,
-    #[arg(long, help = "Fitness function type (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
+    #[arg(long, help = "Fitness function type: default, mse, mae, rsquared, r2, mse_length, mse_depth, mae_length, r2_length_depth, ac, ac_length (default: mse_depth)")]
     fitness: Option<String>,
-    #[arg(long, value_delimiter = ',', help = "Validation metrics (default, mae, rsquared,mse_length,mae_length,r2_length_depth, ...)")]
+    #[arg(long, value_delimiter = ',', help = "Validation metrics, comma-separated; same values accepted by --fitness (default: mse)")]
     val_metrics: Option<Vec<String>>,
     #[arg(long, help = "Show progress bar on stdout instead of stderr")]
     pstdout: bool,
@@ -199,12 +199,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => None
     };
 
-    let fitness_function = create_fitness_function(final_config.fitness.as_ref());
+    let fitness_function = create_fitness_function(final_config.fitness.as_ref())?;
     let default_metrics_strings = vec!["mse".to_string()];
     let val_metrics_strings = final_config.val_metrics.as_ref().unwrap_or(&default_metrics_strings);
     let mut val_metrics: Vec<Arc<dyn FitnessFunction>> = Vec::with_capacity(val_metrics_strings.len());
     for metric_name in val_metrics_strings {
-        let metric_function = create_fitness_function(Some(metric_name));
+        let metric_function = create_fitness_function(Some(metric_name))?;
         val_metrics.push(metric_function);
     }
 
@@ -463,18 +463,28 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
     Ok(function_set)
 }
 
-fn create_fitness_function(fitness_type: Option<&String>) -> Arc<dyn FitnessFunction> {
-    match fitness_type.map(|s| s.as_str()) {
+const FITNESS_NAMES: &[&str] = &[
+    "default", "mse", "mae", "rsquared", "r2", "mse_length", "mse_depth",
+    "mae_length", "r2_length_depth", "ac", "ac_length",
+];
+
+fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn FitnessFunction>, Box<dyn std::error::Error>> {
+    let fitness_function: Arc<dyn FitnessFunction> = match fitness_type.map(|s| s.to_lowercase()).as_deref() {
+        None | Some("default") | Some("mse_depth") => Arc::new(MSENodesFitness),
         Some("mae") => Arc::new(MAEFitness),
         Some("mse") => Arc::new(MSEFitness),
-        Some("rsquared") => Arc::new(RSquaredFitness),
-        Some("r2") => Arc::new(RSquaredFitness),
-        Some("mse_lenght") => Arc::new(MSELengthFitness),
-        Some("mse_depth") => Arc::new(MSENodesFitness),
+        Some("rsquared") | Some("r2") => Arc::new(RSquaredFitness),
+        Some("mse_length") => Arc::new(MSELengthFitness),
         Some("mae_length") => Arc::new(MAELengthFitness),
         Some("r2_length_depth") => Arc::new(RSquaredLengthDepthFitness),
         Some("ac") => Arc::new(AbsCorrFitness),
         Some("ac_length") => Arc::new(AbsCorrLengthFitness),
-        _ => Arc::new(MSENodesFitness),
-    }
+        Some(other) => return Err(Box::from(anyhow::anyhow!(
+            "Unrecognized fitness function: {}. Valid values for --fitness and --val-metrics: {}",
+            other,
+            FITNESS_NAMES.join(", ")
+        ))),
+    };
+
+    Ok(fitness_function)
 }
