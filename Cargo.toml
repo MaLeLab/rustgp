@@ -20,12 +20,6 @@ toml = "0.8"
 serde = { version = "1.0", features = ["derive"] }
 rustc-hash = "2.0"
 
-
-[features]
-default = ["vectorized", "float32"]
-vectorized = []
-float32 = []
-
 [profile.release]
 opt-level = 3
 

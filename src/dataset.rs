@@ -3,7 +3,6 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use anyhow::Context;
 use crate::surround;
-use crate::types::Fprec;
 use crate::utils::{b, k, v};
 
 pub fn detect_separator(filename: &PathBuf) -> char {
@@ -24,7 +23,7 @@ pub fn read_data_file(
     has_header: bool,
     variable_cols: &[usize],
     target_col: usize
-) -> anyhow::Result<(Vec<Vec<Fprec>>, Option<Vec<String>>, String)> {
+) -> anyhow::Result<(Vec<Vec<f32>>, Option<Vec<String>>, String)> {
     let mut output_string = surround!("Dataset Statistics".yellow().bold());
     let file = File::open(file_path)
         .with_context(|| format!("Unable to open file: {}", file_path.display()))?;
@@ -90,9 +89,9 @@ pub fn read_data_file(
         }
 
         // Extract variable values
-        let mut row_data: Vec<Fprec> = Vec::new();
+        let mut row_data: Vec<f32> = Vec::new();
         for &col in variable_cols {
-            let value= fields[col].trim().parse::<Fprec>()
+            let value= fields[col].trim().parse::<f32>()
                 .with_context(|| format!(
                     "Line {}, column {}: '{}' is not a valid number",
                     line_num, col, fields[col].trim()
@@ -101,7 +100,7 @@ pub fn read_data_file(
         }
 
         // Add target value
-        let target_value = fields[target_col].trim().parse::<Fprec>()
+        let target_value = fields[target_col].trim().parse::<f32>()
             .with_context(|| format!(
                 "Line {}, target column {}: '{}' is not a valid number",
                 line_num, target_col, fields[target_col].trim()

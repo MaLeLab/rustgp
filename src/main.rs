@@ -6,7 +6,6 @@ mod operations;
 mod dataset;
 mod fitness;
 mod evolution;
-mod types;
 mod ui;
 mod utils;
 mod logger;
@@ -25,7 +24,6 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 use evolution::evolve;
 use nodes::initialize_cache;
-use types::Fprec;
 use ui::*;
 use logger::CsvLogger;
 use crate::config::{Config, Defaults, EvolutionParams};
@@ -142,7 +140,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
 #[derive(Clone)]
 struct Individual {
     tree: Node,
-    fitness: Option<Vec<Fprec>>,
+    fitness: Option<Vec<f32>>,
     ttl: i16,
 }
 

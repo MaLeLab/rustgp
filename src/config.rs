@@ -5,7 +5,6 @@ use crate::fitness::FitnessFunction;
 use crate::logger::CsvLogger;
 use crate::nodes::NodeType;
 use crate::operations::Variables;
-use crate::types::Fprec;
 use crate::ui::EvolutionNotifier;
 
 pub struct Defaults;
@@ -98,8 +97,8 @@ pub struct EvolutionParams {
     pub fset: Option<Vec<NodeType>>,
     pub fitness_function: Arc<dyn FitnessFunction>,
     pub val_metrics: Vec<Arc<dyn FitnessFunction>>,
-    pub training: Vec<Vec<Fprec>>,
-    pub validation: Vec<Vec<Fprec>>,
+    pub training: Vec<Vec<f32>>,
+    pub validation: Vec<Vec<f32>>,
     pub variables: Variables,
     pub target_index: usize,
     pub notifier: EvolutionNotifier,

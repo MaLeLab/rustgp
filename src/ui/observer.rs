@@ -1,4 +1,3 @@
-use crate::types::Fprec;
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -6,24 +5,24 @@ pub enum EvolutionEvent {
     PopulationInitStart { total_size: usize },
     PopulationInitProgress { current: usize, total: usize },
     PopulationInitComplete {
-        diversity: Fprec,
+        diversity: f32,
         elapsed: std::time::Duration
     },
     GenerationStart { generation: usize, total_generations: usize },
     GenerationComplete {
         generation: usize,
-        best_fitness: Vec<Fprec>,
-        best_validation: Vec<Vec<Fprec>>,
+        best_fitness: Vec<f32>,
+        best_validation: Vec<Vec<f32>>,
         best_individual: String,
-        cache_hit_ratio: Fprec,
-        diversity: Fprec,
+        cache_hit_ratio: f32,
+        diversity: f32,
         elapsed: std::time::Duration,
         removed: usize,
     },
     EvolutionComplete {
-        final_fitness: Vec<Fprec>,
-        final_validation: Vec<Vec<Fprec>>,
-        final_diversity: Fprec,
+        final_fitness: Vec<f32>,
+        final_validation: Vec<Vec<f32>>,
+        final_diversity: f32,
         best_individual: String,
         total_elapsed: std::time::Duration,
         best_individual_simp: String,

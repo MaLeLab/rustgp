@@ -1,25 +1,23 @@
-#![cfg(feature = "vectorized")]
 use ndarray::{Array1, Array2, ArrayView2, Zip};
 use crate::nodes::cache::{create_vector_cache_key, get_vector_cache, put_vector_cache, EvaluationContext};
 use super::core::{HashMemo, Node};
-use crate::types::Fprec;
 
 pub trait VectorizedEval {
-    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, context: EvaluationContext, out: &mut Array1<Fprec>, pool: &mut Vec<Array1<Fprec>>, hash_memo: &mut HashMemo);
+    fn eval_batch_vectorized(&self, data: ArrayView2<f32>, context: EvaluationContext, out: &mut Array1<f32>, pool: &mut Vec<Array1<f32>>, hash_memo: &mut HashMemo);
 
 }
 
-fn take_temp(pool: &mut Vec<Array1<Fprec>>, len: usize) -> Array1<Fprec> {
+fn take_temp(pool: &mut Vec<Array1<f32>>, len: usize) -> Array1<f32> {
     pool.pop().unwrap_or_else(|| Array1::zeros(len))
 }
 
-fn give_temp(pool: &mut Vec<Array1<Fprec>>, buf: Array1<Fprec>) {
+fn give_temp(pool: &mut Vec<Array1<f32>>, buf: Array1<f32>) {
     pool.push(buf);
 }
 
 impl VectorizedEval for Node {
 
-    fn eval_batch_vectorized(&self, data: ArrayView2<Fprec>, context: EvaluationContext, out: &mut Array1<Fprec>, pool: &mut Vec<Array1<Fprec>>, hash_memo: &mut HashMemo) {
+    fn eval_batch_vectorized(&self, data: ArrayView2<f32>, context: EvaluationContext, out: &mut Array1<f32>, pool: &mut Vec<Array1<f32>>, hash_memo: &mut HashMemo) {
 
         if self.is_leaf() {
             match self {
@@ -84,8 +82,8 @@ impl VectorizedEval for Node {
                 Zip::from(&mut *out)
                     .and(&rhs)
                     .for_each(|o, &r| {
-                        *o = if r.abs() < Fprec::EPSILON {
-                            Fprec::INFINITY
+                        *o = if r.abs() < f32::EPSILON {
+                            f32::INFINITY
                         } else {
                             *o / r
                         };
@@ -112,14 +110,14 @@ impl VectorizedEval for Node {
             Node::Log(node) => {
                 node.eval_batch_vectorized(data, context, out, pool, hash_memo);
                 out.mapv_inplace(|x| {
-                    if x <= 0.0 { Fprec::NEG_INFINITY } else { x.ln() }
+                    if x <= 0.0 { f32::NEG_INFINITY } else { x.ln() }
                 });
             },
 
             Node::Sqrt(node) => {
                 node.eval_batch_vectorized(data, context, out, pool, hash_memo);
                 out.mapv_inplace(|x| {
-                    if x < 0.0 { Fprec::NAN } else { x.sqrt() }
+                    if x < 0.0 { f32::NAN } else { x.sqrt() }
                 });
             },
 
@@ -177,7 +175,7 @@ impl VectorizedEval for Node {
                 Zip::from(&mut *out)
                     .and(&right_vals)
                     .for_each(|b, &r| {
-                        *b = Fprec::min(*b, r);
+                        *b = f32::min(*b, r);
                     });
 
                 give_temp(pool, right_vals);
@@ -192,7 +190,7 @@ impl VectorizedEval for Node {
                 Zip::from(&mut *out)
                     .and(&right_vals)
                     .for_each(|b, &r| {
-                        *b = Fprec::max(*b, r);
+                        *b = f32::max(*b, r);
                     });
 
                 give_temp(pool, right_vals);
@@ -207,7 +205,7 @@ impl VectorizedEval for Node {
 
 }
 
-pub fn vectorize_data(data: &[Vec<Fprec>]) -> Result<Array2<Fprec>, String> {
+pub fn vectorize_data(data: &[Vec<f32>]) -> Result<Array2<f32>, String> {
     if data.is_empty() {
         return Ok(Array2::zeros((0, 0)));
     }
@@ -241,7 +239,7 @@ mod vectorized_tests {
         get_cache_hit_ratio, cache_stats, EvaluationContext,
     };
 
-    fn make_data() -> Array2<Fprec> {
+    fn make_data() -> Array2<f32> {
         array![[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
     }
 
@@ -257,7 +255,7 @@ mod vectorized_tests {
         setup_test();
         let data = make_data();
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -282,7 +280,7 @@ mod vectorized_tests {
         setup_test();
         let data = make_data();
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -324,7 +322,7 @@ mod vectorized_tests {
         setup_test();
         let data = array![[2.0], [0.0], [-1.0]];
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -354,7 +352,7 @@ mod vectorized_tests {
         setup_test();
         let data = array![[0.0], [1.0]];
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -362,35 +360,35 @@ mod vectorized_tests {
         let node = Node::Sin(Box::new(Node::Variable(0, Some("x".into()))));
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert!((out[0] - 0.0).abs() < 1e-10);
-        let x: Fprec = 1.0;
+        let x: f32 = 1.0;
         assert!((out[1] - x.sin()).abs() < 1e-10);
 
         // Cos
         let node = Node::Cos(Box::new(Node::Variable(0, Some("x".into()))));
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert!((out[0] - 1.0).abs() < 1e-10);
-        let x: Fprec = 1.0;
+        let x: f32 = 1.0;
         assert!((out[1] - x.cos()).abs() < 1e-10);
 
         // Exp
         let node = Node::Exp(Box::new(Node::Variable(0, Some("x".into()))));
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert!((out[0] - 1.0).abs() < 1e-10);
-        let x: Fprec = 1.0;
+        let x: f32 = 1.0;
         assert!((out[1] - x.exp()).abs() < 1e-10);
 
         // Tanh
         let node = Node::Tanh(Box::new(Node::Variable(0, Some("x".into()))));
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert!((out[0] - 0.0).abs() < 1e-10);
-        let x: Fprec = 1.0;
+        let x: f32 = 1.0;
         assert!((out[1] - x.tanh()).abs() < 1e-10);
 
         // Sigmoid
         let node = Node::Sigmoid(Box::new(Node::Variable(0, Some("x".into()))));
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert!((out[0] - 0.5).abs() < 1e-10);
-        let x: Fprec = 1.0;
+        let x: f32 = 1.0;
         assert!((out[1] - (1.0 / (1.0 + (-x).exp()))).abs() < 1e-10);
     }
 
@@ -399,7 +397,7 @@ mod vectorized_tests {
         setup_test();
         let data = array![[1.0], [4.0], [-1.0], [0.0]];
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -407,10 +405,10 @@ mod vectorized_tests {
         let node = Node::Log(Box::new(Node::Variable(0, Some("x".into()))));
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert!((out[0] - 0.0).abs() < 1e-10);
-        let x: Fprec = 4.0;
+        let x: f32 = 4.0;
         assert!((out[1] - x.ln()).abs() < 1e-10);
-        assert_eq!(out[2], Fprec::NEG_INFINITY);
-        assert_eq!(out[3], Fprec::NEG_INFINITY);
+        assert_eq!(out[2], f32::NEG_INFINITY);
+        assert_eq!(out[3], f32::NEG_INFINITY);
 
         // Sqrt
         let node = Node::Sqrt(Box::new(Node::Variable(0, Some("x".into()))));
@@ -426,7 +424,7 @@ mod vectorized_tests {
         setup_test();
         let data = array![[1.0], [0.0]];
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -436,7 +434,7 @@ mod vectorized_tests {
         );
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo);
         assert_eq!(out[0], 1.0);
-        assert_eq!(out[1], Fprec::INFINITY);
+        assert_eq!(out[1], f32::INFINITY);
     }
 
     #[test]
@@ -444,7 +442,7 @@ mod vectorized_tests {
         setup_test();
         let data = array![[2.0, 3.0], [4.0, 2.0]];
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -478,7 +476,7 @@ mod vectorized_tests {
         setup_test();
         let data = make_data();
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -505,7 +503,7 @@ mod vectorized_tests {
         setup_test();
         let data = make_data();
         let ctx = EvaluationContext::Training;
-        let mut out = Array1::<Fprec>::zeros(data.nrows());
+        let mut out = Array1::<f32>::zeros(data.nrows());
         let mut pool = Vec::new();
         let mut hash_memo = HashMemo::default();
 
@@ -546,7 +544,7 @@ mod vectorized_tests {
         assert_eq!(result[[1, 1]], 5.0);
 
         // Test con dati vuoti
-        let empty: Vec<Vec<Fprec>> = vec![];
+        let empty: Vec<Vec<f32>> = vec![];
         let result = vectorize_data(&empty).unwrap();
         assert_eq!(result.shape(), &[0, 0]);
 

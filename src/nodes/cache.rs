@@ -3,7 +3,6 @@ use once_cell::sync::Lazy;
 use lru::LruCache;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
-use crate::types::Fprec;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EvaluationContext {
@@ -11,15 +10,8 @@ pub enum EvaluationContext {
     Validation,
 }
 
-// Cache globale LRU per la valutazione scalare
-#[cfg(not(feature = "vectorized"))]
-static SCALAR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext, u64), Fprec>>>> = Lazy::new(|| {
-    Mutex::new(None)
-});
-
 // Cache globale LRU per la valutazione vettorizzata
-#[cfg(feature = "vectorized")]
-static VECTOR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext,u64), ndarray::Array1<Fprec>>>>> = Lazy::new(|| {
+static VECTOR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext,u64), ndarray::Array1<f32>>>>> = Lazy::new(|| {
     // Capacità maggiore (i risultati vettoriali sono più grandi)
     Mutex::new(None)
 });
@@ -30,13 +22,6 @@ pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
     let capacity = NonZeroUsize::new(size.max(1))
         .ok_or("La dimensione della cache deve essere maggiore di 0")?;
 
-    #[cfg(not(feature = "vectorized"))]
-    if let Ok(mut cache) = SCALAR_CACHE.lock() {
-        *cache = Some(LruCache::new(capacity));
-    } else {
-        return Err("Impossibile inizializzare la cache scalare".into());
-    }
-    #[cfg(feature = "vectorized")]
     if let Ok(mut cache) = VECTOR_CACHE.lock() {
         *cache = Some(LruCache::new(capacity));
     } else {
@@ -47,17 +32,7 @@ pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 
-/// Crea una chiave per la cache scalare basata sull'hash del nodo e sui dati
-#[cfg(not(feature = "vectorized"))]
-pub fn create_scalar_cache_key(context: EvaluationContext, node_hash: u64) -> (EvaluationContext, u64) {
-    // let data_hash: Vec<u64> = data.iter().map(|&x| x.to_bits()).collect();
-    // (context, node_hash, data_hash)
-    (context, node_hash)
-}
-
 /// Crea una chiave per la cache vettoriale basata sull'hash del nodo e sui dati
-#[cfg(feature = "vectorized")]
-
 pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (EvaluationContext, u64) {
     // use std::hash::{Hash, Hasher};
     // use std::collections::hash_map::DefaultHasher;
@@ -73,39 +48,9 @@ pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (E
     (context, node_hash)
 }
 
-/// Ottiene un valore dalla cache scalare
-#[cfg(not(feature = "vectorized"))]
-pub fn get_scalar_cache(key: &(EvaluationContext, u64)) -> Option<Fprec> {
-    increment_cache_request();
-
-    if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
-        if let Some(ref mut cache) = cache_opt.as_mut() {
-            let result = cache.get(key).copied();
-            if result.is_some() {
-                increment_cache_hit();
-            }
-            return result;
-        }
-    }
-    None
-}
-
-
-
-/// Inserisce un valore nella cache scalare
-#[cfg(not(feature = "vectorized"))]
-pub fn put_scalar_cache(key: (EvaluationContext, u64), value: Fprec) {
-    if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
-        if let Some(ref mut cache) = cache_opt.as_mut() {
-            cache.put(key, value);
-        }
-    }
-}
-
 
 /// Ottiene un valore dalla cache vettoriale
-#[cfg(feature = "vectorized")]
-pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array1<Fprec>> {
+pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array1<f32>> {
     increment_cache_request();
 
     if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
@@ -123,8 +68,7 @@ pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array
 
 
 /// Inserisce un valore nella cache vettoriale
-#[cfg(feature = "vectorized")]
-pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<Fprec>) {
+pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<f32>) {
     if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
         if let Some(ref mut cache) = cache_opt.as_mut() {
             cache.put(key, value);
@@ -134,20 +78,6 @@ pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<Fp
 
 /// Pulisce entrambe le cache
 pub fn clear_cache(context: EvaluationContext) {
-    #[cfg(not(feature = "vectorized"))]
-    if let Ok(mut cache_opt) = SCALAR_CACHE.lock() {
-        if let Some(ref mut cache) = cache_opt.as_mut() {
-            let keys_to_remove: Vec<_> = cache.iter()
-                .filter(|(k, _)| k.0 == context)
-                .map(|(k, _)| k.clone())
-                .collect();
-
-            for key in keys_to_remove {
-                cache.pop(&key);
-            }
-        }
-    }
-    #[cfg(feature = "vectorized")]
     if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
         if let Some(ref mut cache) = cache_opt.as_mut() {
             let keys_to_remove: Vec<_> = cache.iter()
@@ -162,19 +92,8 @@ pub fn clear_cache(context: EvaluationContext) {
     }
 }
 
-/// Restituisce statistiche sulla cache scalare
-#[cfg(not(feature = "vectorized"))]
-pub fn cache_stats() -> (usize, usize) {
-    if let Ok(cache_opt) = SCALAR_CACHE.lock() {
-        if let Some(ref cache) = cache_opt.as_ref() {
-            return (cache.len(), cache.cap().get());
-        }
-    }
-    (0, 0)
-}
 
 /// Restituisce statistiche sulla cache vettoriale
-#[cfg(feature = "vectorized")]
 pub fn cache_stats() -> (usize, usize) {
     if let Ok(cache_opt) = VECTOR_CACHE.lock() {
         if let Some(ref cache) = cache_opt.as_ref() {
@@ -193,13 +112,13 @@ pub fn increment_cache_request() {
     CACHE_REQUESTS.fetch_add(1, Ordering::Relaxed);
 }
 
-pub fn get_cache_hit_ratio() -> Fprec {
+pub fn get_cache_hit_ratio() -> f32 {
     let hits = CACHE_HITS.load(Ordering::Relaxed);
     let requests = CACHE_REQUESTS.load(Ordering::Relaxed);
     if requests == 0 {
         0.0
     } else {
-        hits as Fprec / requests as Fprec * 100.0
+        hits as f32 / requests as f32 * 100.0
     }
 }
 

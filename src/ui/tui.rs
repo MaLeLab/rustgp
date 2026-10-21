@@ -1,5 +1,4 @@
 use crate::ui::{EvolutionEvent, EvolutionObserver};
-use crate::types::Fprec;
 use crate::utils::format_fitness_value;
 use anyhow::Result;
 use crossterm::{
@@ -26,10 +25,10 @@ use std::time::Duration;
 #[derive(Clone)]
 pub struct FitnessData {
     pub generation: usize,
-    pub train_fitness: Vec<Fprec>,
-    pub validation_fitness: Vec<Vec<Fprec>>,
-    pub diversity: Fprec,
-    pub cache_ratio: Fprec,
+    pub train_fitness: Vec<f32>,
+    pub validation_fitness: Vec<Vec<f32>>,
+    pub diversity: f32,
+    pub cache_ratio: f32,
     pub best_individual: String, // Added best individual per generation
 }
 
@@ -389,17 +388,17 @@ fn draw_charts(
 
     for data in history.iter() {
         let x = data.generation as f64;
-        let train_y = data.train_fitness.first().copied().unwrap_or(Fprec::INFINITY);
+        let train_y = data.train_fitness.first().copied().unwrap_or(f32::INFINITY);
 
-        if train_y != Fprec::INFINITY && train_y.is_finite() {
+        if train_y != f32::INFINITY && train_y.is_finite() {
             train_data.push((x, train_y as f64));
         }
 
         // Gestisce multiple metriche di validazione
         for (i, val_fitness_vec) in data.validation_fitness.iter().enumerate() {
             if i < validation_data_sets.len() {
-                let val_y = val_fitness_vec.first().copied().unwrap_or(Fprec::INFINITY);
-                if val_y != Fprec::INFINITY && val_y.is_finite() {
+                let val_y = val_fitness_vec.first().copied().unwrap_or(f32::INFINITY);
+                if val_y != f32::INFINITY && val_y.is_finite() {
                     validation_data_sets[i].push((x, val_y as f64));
                 }
             }

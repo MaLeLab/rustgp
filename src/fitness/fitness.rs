@@ -1,8 +1,7 @@
 use crate::nodes::{count_nodes, Node};
-use crate::types::Fprec;
 
 pub trait FitnessFunction: Send + Sync {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec>;
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32>;
     fn n_objectives(&self) -> usize;
 }
 
@@ -17,15 +16,15 @@ pub struct AbsCorrFitness;
 pub struct AbsCorrLengthFitness;
 
 impl FitnessFunction for MSEFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
         let mut total_error = 0.0;
         for (prediction, target) in predictions.iter().zip(targets.iter()) {
             total_error += (prediction - target).powi(2);
         }
-        total_error /= predictions.len() as Fprec;
+        total_error /= predictions.len() as f32;
 
-        if Fprec::is_nan(total_error) {
-            total_error = Fprec::INFINITY;
+        if f32::is_nan(total_error) {
+            total_error = f32::INFINITY;
         }
 
         vec![total_error]
@@ -36,10 +35,10 @@ impl FitnessFunction for MSEFitness {
 }
 
 impl FitnessFunction for MSELengthFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
         let mse_fitness = MSEFitness;
         let mut fitness = mse_fitness.evaluate(predictions, targets, individual);
-        fitness.push(individual.describe().len() as Fprec);
+        fitness.push(individual.describe().len() as f32);
         fitness
     }
     fn n_objectives(&self) -> usize {
@@ -48,10 +47,10 @@ impl FitnessFunction for MSELengthFitness {
 }
 
 impl FitnessFunction for MSENodesFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
         let mse_fitness = MSEFitness;
         let mut fitness = mse_fitness.evaluate(predictions, targets, individual);
-        fitness.push(count_nodes(individual) as Fprec);
+        fitness.push(count_nodes(individual) as f32);
         fitness
     }
     fn n_objectives(&self) -> usize {
@@ -60,15 +59,15 @@ impl FitnessFunction for MSENodesFitness {
 }
 
 impl FitnessFunction for MAEFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
         let mut total_error = 0.0;
         for (prediction, target) in predictions.iter().zip(targets.iter()) {
             total_error += (prediction - target).abs();
         }
-        total_error /= predictions.len() as Fprec;
+        total_error /= predictions.len() as f32;
 
-        if Fprec::is_nan(total_error) {
-            total_error = Fprec::INFINITY;
+        if f32::is_nan(total_error) {
+            total_error = f32::INFINITY;
         }
 
         vec![total_error]
@@ -79,10 +78,10 @@ impl FitnessFunction for MAEFitness {
 }
 
 impl FitnessFunction for MAELengthFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
         let mae_fitness = MAEFitness;
         let mut fitness = mae_fitness.evaluate(predictions, targets, individual);
-        fitness.push(individual.describe().len() as Fprec);
+        fitness.push(individual.describe().len() as f32);
         fitness
     }
     fn n_objectives(&self) -> usize {
@@ -92,8 +91,8 @@ impl FitnessFunction for MAELengthFitness {
 
 
 impl FitnessFunction for RSquaredFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
-        let target_mean = targets.iter().sum::<Fprec>() / targets.len() as Fprec;
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
+        let target_mean = targets.iter().sum::<f32>() / targets.len() as f32;
 
         let mut ss_res = 0.0;
         let mut ss_tot = 0.0;
@@ -111,7 +110,7 @@ impl FitnessFunction for RSquaredFitness {
 
         // Convertiamo R² in un valore da minimizzare
         let fitness = if r_squared.is_nan() || r_squared.is_infinite() {
-            Fprec::INFINITY
+            f32::INFINITY
         } else {
             1.0 - r_squared
         };
@@ -124,11 +123,11 @@ impl FitnessFunction for RSquaredFitness {
 }
 
 impl FitnessFunction for RSquaredLengthDepthFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
         let r_squared_fitness = RSquaredFitness;
         let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
-        fitness.push(individual.describe().len() as Fprec);
-        fitness.push(individual.depth() as Fprec);
+        fitness.push(individual.describe().len() as f32);
+        fitness.push(individual.depth() as f32);
         fitness
     }
     fn n_objectives(&self) -> usize {
@@ -137,13 +136,13 @@ impl FitnessFunction for RSquaredLengthDepthFitness {
 }
 
 impl FitnessFunction for AbsCorrFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], _individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
         if predictions.is_empty() || predictions.len() != targets.len() {
-            return vec![Fprec::INFINITY];
+            return vec![f32::INFINITY];
         }
 
-        let pred_mean = predictions.iter().sum::<Fprec>() / predictions.len() as Fprec;
-        let target_mean = targets.iter().sum::<Fprec>() / targets.len() as Fprec;
+        let pred_mean = predictions.iter().sum::<f32>() / predictions.len() as f32;
+        let target_mean = targets.iter().sum::<f32>() / targets.len() as f32;
 
         let mut numerator = 0.0;
         let mut pred_var = 0.0;
@@ -165,7 +164,7 @@ impl FitnessFunction for AbsCorrFitness {
         };
 
         let fitness = if correlation.is_nan() || correlation.is_infinite() {
-            Fprec::INFINITY
+            f32::INFINITY
         } else {
             1.0 - correlation.abs()
         };
@@ -179,10 +178,10 @@ impl FitnessFunction for AbsCorrFitness {
 }
 
 impl FitnessFunction for AbsCorrLengthFitness {
-    fn evaluate(&self, predictions: &[Fprec], targets: &[Fprec], individual: &Node) -> Vec<Fprec> {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
         let abs_corr_fitness = AbsCorrFitness;
         let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
-        result.push(individual.describe().len() as Fprec);
+        result.push(individual.describe().len() as f32);
         result
     }
 

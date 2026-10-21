@@ -1,15 +1,10 @@
 use std::cmp::min;
 use crate::Individual;
 use crate::fitness::FitnessFunction;
-#[cfg(feature = "vectorized")]
 use crate::nodes::vectorized::vectorize_data;
-#[cfg(not(feature = "vectorized"))]
-use crate::nodes::ScalarEval;
-#[cfg(feature = "vectorized")]
 use crate::nodes::VectorizedEval;
 use crate::nodes::{EvaluationContext, Node, dominates, get_cache_hit_ratio, Simplifier};
 use crate::operations::{crossover, mutate, ramped_half_and_half};
-#[cfg(feature = "vectorized")]
 use ndarray::Array2;
 use rand::prelude::*;
 use rand::rngs::StdRng;
@@ -17,7 +12,6 @@ use rayon::prelude::*;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
-use crate::types::Fprec;
 use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
 use std::sync::Arc;
@@ -36,33 +30,29 @@ pub fn evolve(
     });
     let is_multi = params.fitness_function.n_objectives() >= 2;
 
-    #[cfg(feature = "vectorized")]
+
     let (vect_data, target_vec) = {
         let vect_data = vectorize_data(&params.training)?;
         let target = params.training
             .iter()
             .map(|row| row[params.target_index])
-            .collect::<Vec<Fprec>>();
+            .collect::<Vec<f32>>();
         (vect_data, target)
     };
-    #[cfg(feature = "vectorized")]
+
     let (vect_validation, target_validation_vec) = {
         let vect_validation = vectorize_data(&params.validation)?;
         let target = params.validation
             .iter()
             .map(|row| row[params.target_index])
-            .collect::<Vec<Fprec>>();
+            .collect::<Vec<f32>>();
         (vect_validation, target)
     };
-    #[cfg(feature = "vectorized")]
+
     let training_data = &vect_data;
-    #[cfg(feature = "vectorized")]
     let validation_data = &vect_validation;
-    #[cfg(feature = "vectorized")]
-    let mut validation_scratch = Array1::<Fprec>::zeros(vect_validation.nrows());
-    #[cfg(feature = "vectorized")]
-    let mut validation_pool: Vec<Array1<Fprec>> = Vec::new();
-    #[cfg(feature = "vectorized")]
+    let mut validation_scratch = Array1::<f32>::zeros(vect_validation.nrows());
+    let mut validation_pool: Vec<Array1<f32>> = Vec::new();
     let mut validation_hash_memo: HashMemo = HashMemo::default();
     
     let mut population: Vec<Individual> = Vec::new();
@@ -91,31 +81,11 @@ pub fn evolve(
                 });
             }
         }
-        #[cfg(not(feature = "vectorized"))]
-        tobe.par_iter_mut().for_each(|ind| {
-            let individual = &ind.tree;
-            let fitness = evaluate_individual(
-                individual,
-                &training,
-                target_index,
-                EvaluationContext::Training,
-                fitness_function.as_ref(),
-            );
 
-            ind.fitness = Some(fitness);
-            let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
-
-            params.notifier.notify(EvolutionEvent::PopulationInitProgress {
-                current: current,
-                total: params.population_size,
-            });
-
-        });
-        #[cfg(feature = "vectorized")]
         tobe.par_iter_mut().for_each_init(
             || (
-                Array1::<Fprec>::zeros(training_data.nrows()),
-                Vec::<Array1<Fprec>>::new(),
+                Array1::<f32>::zeros(training_data.nrows()),
+                Vec::<Array1<f32>>::new(),
                 HashMemo::default(),
             ),
             |(scratch, pool, hash_memo) , ind| {
@@ -147,7 +117,7 @@ pub fn evolve(
         population_pareto_sort(&mut population, params.n_cores);
     } else {
         population.sort_by(|a, b| {
-            let wf = vec![Fprec::INFINITY];
+            let wf = vec![f32::INFINITY];
             let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
             let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
             a_fitness
@@ -169,23 +139,13 @@ pub fn evolve(
     });
 
 
-    let worst_fitness = vec![Fprec::INFINITY];
+    let worst_fitness = vec![f32::INFINITY];
 
     for generation in 0..params.generations {
         let gen_start = Instant::now();
         let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
         let mut val_results = Vec::new();
-        #[cfg(not(feature = "vectorized"))]
-        for val_metric in val_metrics.iter() {
-            val_results.push(evaluate_individual(
-                &population[0].tree,
-                &validation,
-                target_index,
-                EvaluationContext::Validation,
-                val_metric.as_ref(),
-            ));
-        }
-        #[cfg(feature = "vectorized")]
+        
         for val_metric in params.val_metrics.iter() {
             val_results.push(evaluate_individual(
                 &population[0].tree,
@@ -203,7 +163,7 @@ pub fn evolve(
         let mut seen_hashes: HashSet<u64> = HashSet::new();
 
         while new_population.len() < params.population_size {
-            let what: Fprec = rng.random();
+            let what: f32 = rng.random();
             if what < 0.8 {
                 let selected_first = tournament(&mut rng, params.population_size);
                 let selected_second = tournament(&mut rng, params.population_size);
@@ -251,24 +211,11 @@ pub fn evolve(
                 });
             }
         }
-
-        #[cfg(not(feature = "vectorized"))]
-        new_population.par_iter_mut().for_each(|ind| {
-            let individual = &ind.tree;
-            let fitness = evaluate_individual(
-                individual,
-                &training,
-                target_index,
-                EvaluationContext::Training,
-                fitness_function.as_ref(),
-            );
-            ind.fitness = Some(fitness);
-        });
-        #[cfg(feature = "vectorized")]
+        
         new_population.par_iter_mut().for_each_init(
             || (
-                Array1::<Fprec>::zeros(training_data.nrows()),
-                Vec::<Array1<Fprec>>::new(),
+                Array1::<f32>::zeros(training_data.nrows()),
+                Vec::<Array1<f32>>::new(),
                 HashMemo::default(),
             ),
             |(scratch, pool, hash_memo), ind| {
@@ -344,7 +291,7 @@ pub fn evolve(
             population_pareto_sort(&mut combined_population, params.n_cores);
         } else {
             combined_population.sort_by(|a, b| {
-                let wf = vec![Fprec::INFINITY];
+                let wf = vec![f32::INFINITY];
                 let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
                 let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
                 a_fitness
@@ -366,17 +313,7 @@ pub fn evolve(
     let best_individual = &population[0].tree;
     let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
     let mut best_validation = Vec::new();
-    #[cfg(not(feature = "vectorized"))]
-    for val_metric in val_metrics.iter() {
-        best_validation.push(evaluate_individual(
-            &best_individual,
-            &validation,
-            target_index,
-            EvaluationContext::Validation,
-            val_metric.as_ref(),
-        ));
-    }
-    #[cfg(feature = "vectorized")]
+
     for val_metric in params.val_metrics.iter() {
         best_validation.push(crate::evolution::evaluate_individual(
             &best_individual,
@@ -429,7 +366,7 @@ fn population_pareto_sort(population: &mut Vec<Individual>, n_cores: usize) {
         }
     }
 
-    let wf = vec![Fprec::INFINITY];
+    let wf = vec![f32::INFINITY];
     let mut order: Vec<usize> = (0..population.len()).collect();
     order.sort_by(|&a, &b| {
         let front_cmp = front_of[a].cmp(&front_of[b]);
@@ -577,7 +514,7 @@ fn tournament(rng: &mut impl Rng, pop_size: usize) -> usize {
     selected
 }
 
-fn calculate_diversity(population: &Vec<Individual>) -> Fprec {
+fn calculate_diversity(population: &Vec<Individual>) -> f32 {
     let mut unique_hashes = HashSet::new();
 
     for individual in population {
@@ -585,7 +522,7 @@ fn calculate_diversity(population: &Vec<Individual>) -> Fprec {
         unique_hashes.insert(hash);
     }
 
-    let diversity_percentage = (unique_hashes.len() as Fprec / population.len() as Fprec) * 100.0;
+    let diversity_percentage = (unique_hashes.len() as f32 / population.len() as f32) * 100.0;
     diversity_percentage
 }
 
@@ -597,31 +534,18 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     seen_hashes.insert(hash);
     true
 }
-#[cfg(not(feature = "vectorized"))]
+
+
 fn evaluate_individual(
     individual: &Node,
-    data: &Vec<Vec<Fprec>>,
-    y_index: usize,
-    context: EvaluationContext,
-    fitness_function: &dyn FitnessFunction,
-) -> Vec<Fprec> {
-    let predictions = individual.eval_batch(data, context);
-    let targets: Vec<Fprec> = data.iter().map(|row| row[y_index]).collect();
-
-    fitness_function.evaluate(&predictions, &targets, individual)
-}
-
-#[cfg(feature = "vectorized")]
-fn evaluate_individual(
-    individual: &Node,
-    data: ArrayView2<'_, Fprec>,
-    target: &Vec<Fprec>,
+    data: ArrayView2<'_, f32>,
+    target: &Vec<f32>,
     context: EvaluationContext,
     fitness_fn: &dyn FitnessFunction,
-    out: &mut Array1<Fprec>,
-    pool: &mut Vec<Array1<Fprec>>,
+    out: &mut Array1<f32>,
+    pool: &mut Vec<Array1<f32>>,
     hash_memo: &mut HashMemo,
-) -> Vec<Fprec> {
+) -> Vec<f32> {
     let predictions = individual.eval_batch_vectorized(data, context, out, pool, hash_memo);
     let pred_slice = out
         .as_slice()

@@ -1,6 +1,5 @@
 use std::cmp::Ordering;
 use crate::nodes::{count_nodes, Node, NodeBox};
-use crate::types::Fprec;
 
 /// Struct per gestire la semplificazione di espressioni simboliche
 pub struct Simplifier {
@@ -29,16 +28,16 @@ impl Simplifier {
         self
     }
 
-    fn is_symbolic_zero(value: Fprec) -> bool {
+    fn is_symbolic_zero(value: f32) -> bool {
         value == 0.0
     }
 
-    fn is_symbolic_one(value: Fprec) -> bool {
+    fn is_symbolic_one(value: f32) -> bool {
         value == 1.0
     }
 
-    fn is_safe_constant_divisor(value: Fprec) -> bool {
-        value.abs() >= Fprec::EPSILON
+    fn is_safe_constant_divisor(value: f32) -> bool {
+        value.abs() >= f32::EPSILON
     }
 
     fn is_safe_self_cancellation_operand(&self, node: &Node) -> bool {
@@ -138,7 +137,7 @@ impl Simplifier {
 
         // 2. Separa costanti pure e prepara termini lineari (coeff, base)
         // Es: x + 2*x + 5 -> Costanti: [5], Termini: [(1.0, x), (2.0, x)]
-        let (constants, mut linear_terms): (Vec<Fprec>, Vec<(Fprec, Node)>) = terms.into_iter().fold(
+        let (constants, mut linear_terms): (Vec<f32>, Vec<(f32, Node)>) = terms.into_iter().fold(
             (Vec::new(), Vec::new()),
             |(mut c, mut t), node| {
                 match node {
@@ -159,7 +158,7 @@ impl Simplifier {
         );
 
         // 3. Combina le costanti
-        let sum_const: Fprec = constants.iter().sum();
+        let sum_const: f32 = constants.iter().sum();
 
         // 4. Ordina i termini per base (Canonicizzazione Commutativa)
         linear_terms.sort_by(|(_, base_a), (_, base_b)| self.compare_nodes(base_a, base_b));
@@ -206,7 +205,7 @@ impl Simplifier {
         result
     }
 
-    fn extract_coefficient(&self, node: &Node) -> (Fprec, Node) {
+    fn extract_coefficient(&self, node: &Node) -> (f32, Node) {
         match node {
             Node::Mul(l, r) => {
                 match (l.as_ref(), r.as_ref()) {
@@ -219,7 +218,7 @@ impl Simplifier {
         }
     }
 
-    fn push_sum_term(&self, terms: &mut Vec<Node>, coeff: Fprec, base: Node) {
+    fn push_sum_term(&self, terms: &mut Vec<Node>, coeff: f32, base: Node) {
         if Self::is_symbolic_zero(coeff) {
             // 0 * x -> 0 (ignorato nella somma)
             return;
@@ -280,7 +279,7 @@ impl Simplifier {
 
         // 2. Separa costanti e prepara termini potenza (exponent, base)
         // Es: x * x^2 * 3 -> Costanti: [3], Termini: [(1.0, x), (2.0, x)]
-        let (constants, mut power_terms): (Vec<Fprec>, Vec<(Fprec, Node)>) = terms.into_iter().fold(
+        let (constants, mut power_terms): (Vec<f32>, Vec<(f32, Node)>) = terms.into_iter().fold(
             (Vec::new(), Vec::new()),
             |(mut c, mut t), node| {
                 match node {
@@ -299,7 +298,7 @@ impl Simplifier {
         );
 
         // 3. Moltiplica le costanti
-        let mul_const: Fprec = constants.iter().product();
+        let mul_const: f32 = constants.iter().product();
         if Self::is_symbolic_zero(mul_const) {
             return Node::Constant(0.0); // Zero assorbente
         }
@@ -347,7 +346,7 @@ impl Simplifier {
         result
     }
 
-    fn extract_exponent(&self, node: &Node) -> (Fprec, Node) {
+    fn extract_exponent(&self, node: &Node) -> (f32, Node) {
         match node {
             Node::Pow(base, exp) => {
                 match exp.as_ref() {
@@ -359,7 +358,7 @@ impl Simplifier {
         }
     }
 
-    fn push_mul_term(&self, terms: &mut Vec<Node>, exp: Fprec, base: Node) {
+    fn push_mul_term(&self, terms: &mut Vec<Node>, exp: f32, base: Node) {
         if Self::is_symbolic_zero(exp) {
             // x^0 -> 1 (ignorato nel prodotto)
             return;
@@ -653,7 +652,7 @@ impl Simplifier {
     /// Verifica se due nodi sono strutturalmente uguali
     fn nodes_equal(&self, node1: &Node, node2: &Node) -> bool {
         match (node1, node2) {
-            (Node::Constant(a), Node::Constant(b)) => (a - b).abs() < Fprec::EPSILON,
+            (Node::Constant(a), Node::Constant(b)) => (a - b).abs() < f32::EPSILON,
             (Node::Variable(i1, _), Node::Variable(i2, _)) => i1 == i2,
             
             (Node::Sum(l1, r1), Node::Sum(l2, r2)) |
@@ -770,7 +769,7 @@ mod tests {
         Node::Variable(index, Some(name.to_string()))
     }
 
-    fn assert_constant(node: &Node, expected: Fprec) {
+    fn assert_constant(node: &Node, expected: f32) {
         match node {
             Node::Constant(value) => {
                 assert!(
@@ -821,7 +820,7 @@ mod tests {
         }
     }
 
-    fn eval_without_cache(node: &Node, row: &[Fprec]) -> Fprec {
+    fn eval_without_cache(node: &Node, row: &[f32]) -> f32 {
         match node {
             Node::Constant(value) => *value,
             Node::Variable(index, _) => row[*index],
@@ -836,8 +835,8 @@ mod tests {
             }
             Node::Div(left, right) => {
                 let denominator = eval_without_cache(right, row);
-                if denominator.abs() < Fprec::EPSILON {
-                    Fprec::INFINITY
+                if denominator.abs() < f32::EPSILON {
+                    f32::INFINITY
                 } else {
                     eval_without_cache(left, row) / denominator
                 }
@@ -848,7 +847,7 @@ mod tests {
             Node::Log(child) => {
                 let value = eval_without_cache(child, row);
                 if value <= 0.0 {
-                    Fprec::NEG_INFINITY
+                    f32::NEG_INFINITY
                 } else {
                     value.ln()
                 }
@@ -859,7 +858,7 @@ mod tests {
             Node::Sqrt(child) => {
                 let value = eval_without_cache(child, row);
                 if value < 0.0 {
-                    Fprec::NAN
+                    f32::NAN
                 } else {
                     value.sqrt()
                 }
@@ -880,15 +879,15 @@ mod tests {
                 value * value * value
             }
             Node::Min(left, right) => {
-                Fprec::min(eval_without_cache(left, row), eval_without_cache(right, row))
+                f32::min(eval_without_cache(left, row), eval_without_cache(right, row))
             }
             Node::Max(left, right) => {
-                Fprec::max(eval_without_cache(left, row), eval_without_cache(right, row))
+                f32::max(eval_without_cache(left, row), eval_without_cache(right, row))
             }
         }
     }
 
-    fn assert_same_outputs(original: &Node, simplified: &Node, rows: &[Vec<Fprec>]) {
+    fn assert_same_outputs(original: &Node, simplified: &Node, rows: &[Vec<f32>]) {
         for row in rows {
             let before = eval_without_cache(original, row);
             let after = eval_without_cache(simplified, row);
@@ -1076,7 +1075,7 @@ mod tests {
         let x = variable(0, "x");
         let expr = Node::Log(NodeBox::new(Node::Exp(NodeBox::new(x.clone()))));
         let simplified = simplifier.simplify(&expr);
-        let large_value: Fprec = if std::mem::size_of::<Fprec>() == 4 {
+        let large_value: f32 = if std::mem::size_of::<f32>() == 4 {
             100.0
         } else {
             1000.0
@@ -1159,7 +1158,7 @@ mod tests {
 
         let x = variable(0, "x");
         let y = variable(1, "y");
-        let small_nonzero = Fprec::EPSILON / 2.0;
+        let small_nonzero = f32::EPSILON / 2.0;
 
         let sum_expr = Node::Sum(
             NodeBox::new(x.clone()),
@@ -1194,7 +1193,7 @@ mod tests {
     #[test]
     fn test_review_finding_near_zero_constant_division_must_remain_guarded() {
         let simplifier = Simplifier::new().with_aggressive(true);
-        let near_zero = Fprec::EPSILON / 2.0;
+        let near_zero = f32::EPSILON / 2.0;
 
         let zero_expr = Node::Div(
             NodeBox::new(Node::Constant(0.0)),
@@ -1540,7 +1539,7 @@ mod tests {
         );
 
         let simplified = simplifier.simplify(&expr);
-        let cosine_input: Fprec = 1.0;
+        let cosine_input: f32 = 1.0;
         let expected = Node::Sum(
             NodeBox::new(Node::Sum(
                 NodeBox::new(Node::Sum(

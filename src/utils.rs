@@ -1,11 +1,10 @@
 use crossterm::style::{StyledContent, Stylize};
-use crate::types::Fprec;
 
-pub fn format_fitness_value(value: &Vec<Fprec>) -> String {
+pub fn format_fitness_value(value: &Vec<f32>) -> String {
     let values = value
         .iter()
         .map(|&x| {
-            if x == Fprec::INFINITY {
+            if x == f32::INFINITY {
                 "∞".to_string()
             } else if x > 1e6 {
                 format!("{:.2e}", x)

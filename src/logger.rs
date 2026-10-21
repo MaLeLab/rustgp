@@ -2,17 +2,16 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
-use crate::types::Fprec;
 use crate::utils::format_fitness_value;
 
 #[derive(Debug, Clone)]
 pub struct CsvMetrics {
-    pub best_fitness: Option<Vec<Fprec>>,
-    pub diversity: Option<Fprec>,
-    pub training_fitness: Option<Vec<Fprec>>,
-    pub validation_fitness: Option<Vec<Vec<Fprec>>>,
+    pub best_fitness: Option<Vec<f32>>,
+    pub diversity: Option<f32>,
+    pub training_fitness: Option<Vec<f32>>,
+    pub validation_fitness: Option<Vec<Vec<f32>>>,
     pub generation_time: Option<Duration>,
-    pub cache_hit_ratio: Option<Fprec>,
+    pub cache_hit_ratio: Option<f32>,
     pub best_individual: Option<String>,
     pub population_size: Option<usize>,
     pub generation: Option<usize>,

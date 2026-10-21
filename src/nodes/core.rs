@@ -3,12 +3,11 @@ use std::mem::discriminant;
 use rustc_hash::{FxHashMap, FxHasher};
 
 pub type NodeBox = Box<Node>;
-use crate::types::Fprec;
 use rand::Rng;
 
 #[derive(Clone)]
 pub enum Node {
-    Constant(Fprec),
+    Constant(f32),
     Variable(usize, Option<String>), // e.g. "x", "y"
     Sum(NodeBox, NodeBox),
     Sub(NodeBox, NodeBox),
@@ -358,7 +357,7 @@ fn calc_depth(node: &Node, d: usize) -> usize {
     }
 }
 
-pub fn dominates(first_objectives: &Vec<Fprec>, second_objectives: &Vec<Fprec>) -> bool {
+pub fn dominates(first_objectives: &Vec<f32>, second_objectives: &Vec<f32>) -> bool {
     assert_eq!(first_objectives.len(), second_objectives.len());
     if first_objectives.len() == 1 && second_objectives.len() == 1 {
         return first_objectives[0] < second_objectives[0];

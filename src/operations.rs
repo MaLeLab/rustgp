@@ -1,6 +1,5 @@
 use rand::Rng;
 use crate::nodes::{count_nodes, swap_nodes, nodes_by_depth, random_node_at_random_depth, Node, NodeBox, NodeType};
-use crate::types::Fprec;
 
 const NODE_TYPES: &[NodeType] = &[
     NodeType::Sum, NodeType::Sub, NodeType::Mul, NodeType::Div,
@@ -136,7 +135,7 @@ fn random_node(rng: &mut impl Rng, available: Option<&[NodeType]>) -> (NodeType,
     (node_type.clone(), arity)
 }
 
-fn constant_distribution(rng: &mut impl Rng) -> Fprec {
+fn constant_distribution(rng: &mut impl Rng) -> f32 {
     let distribution_choice = rng.random_range(0..4);
 
     match distribution_choice {
