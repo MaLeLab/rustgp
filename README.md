@@ -15,7 +15,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Progress tracking with visual indicators
 - LRU caching for optimization
 - Robust error handling
-- Configurable precision (32-bit or 64-bit floating point)
+- Vectorized batch evaluation (32-bit floating point `f32`)
 - Modular UI framework - Observer-based progress tracking with multiple output modes
 - Terminal User Interface (TUI)—Interactive real-time evolution monitoring
 - CSV logging for evolution metrics tracking
@@ -32,7 +32,7 @@ The genetic programming application can be run from the command line with variou
 
 ### Basic Usage
 ```bash
-# Default features are vectorized + float32, so no --features flag is needed
+# Build the release binary
 cargo build --release
 # Example based on CSV dataset
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header
@@ -401,25 +401,12 @@ The new **Terminal User Interface (TUI)** mode provides an interactive experienc
 
 ### Build Options
 
-The default features are `vectorized` + `float32`, so a plain `cargo build --release`
-already gives you vectorized evaluation at 32-bit precision. Note that `--features`
-*adds* to the defaults rather than replacing them: to turn a default off you need
-`--no-default-features`.
-
-| Feature | Effect |
-| --- | --- |
-| `vectorized` (default) | `ndarray`-based batch evaluation over all rows |
-| `float32` (default) | `Fprec = f32` instead of `f64` |
-
-``` bash
-# Standard build: vectorized, 32-bit precision
+```bash
+# Standard release build
 cargo build --release
 
-# Vectorized with 64-bit precision
-cargo build --release --no-default-features --features vectorized
-
-# Run with 64-bit precision
-cargo run --release --no-default-features --features vectorized -- \
+# Run in release mode
+cargo run --release -- \
   --dataset data.csv \
   --variables 0,1,2 \
   --target 3 \
@@ -427,11 +414,7 @@ cargo run --release --no-default-features --features vectorized -- \
   --fset sum,sub,mul,div,pow
 ```
 
-> **Note:** the scalar (non-`vectorized`) path does not currently compile.
-> `cargo check --no-default-features` fails with 12 `E0425` errors, because the
-> `#[cfg(not(feature = "vectorized"))]` blocks in `src/evolution.rs` still reference
-> free variables that were moved into `EvolutionParams`. Only the two vectorized
-> configurations above are usable today.
+Evaluation is performed in batches over dataset rows using `ndarray` with single-precision floating point (`f32`) for optimal memory and computational efficiency.
 
 ## Configuration Files
 
@@ -510,11 +493,11 @@ cargo run -- --config experiments/housing.toml --output-type tui
 
 ## Performance
 - Utilizes all available CPU cores through Rayon parallelization
+- Vectorized batch evaluation using `ndarray` for high computational throughput
+- 32-bit floating-point (`f32`) precision for memory and cache efficiency
 - Customizable function sets reduce search space and improve convergence
 - LRU caching reduces redundant computations
 - Progress tracking provides real-time feedback during evolution
-- Multiple evaluation modes for different performance profiles
-- Configurable precision for memory efficiency
 
 
 ## Roadmap & TODO List
@@ -531,7 +514,7 @@ cargo run -- --config experiments/housing.toml --output-type tui
 - ✔️ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II) with Lexicographic order
 - ✔️ **Selectable Fitness Functions** - Multiple fitness evaluation methods (MSE, MAE, R²)
 - ✔️ **Configurable Cache Size** - Customizable LRU cache size for memory optimization
-- ✔️ **Configurable Precision** - Support for 32-bit floating point precision for memory efficiency
+- ✔️ **32-bit Float Precision** - Single-precision (`f32`) evaluation for memory and performance efficiency
 - ✔️ **Real-time Plotting** - Live charts of evolution progress
 - ✔️ **CSV Logging** - Comprehensive evolution metrics logging
 - ✔️ **TUI (Terminal UI)** - Advanced terminal user interface
