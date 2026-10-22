@@ -1,32 +1,24 @@
-use std::sync::Mutex;
-use once_cell::sync::Lazy;
-use lru::LruCache;
-use std::num::NonZeroUsize;
+use std::sync::{Arc, OnceLock};
+use moka::sync::Cache;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
+use ndarray::Array1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EvaluationContext {
     Training,
     Validation,
 }
+type VectorCache = Cache<(EvaluationContext, u64), Arc<Array1<f32>>>;
 
-// Cache globale LRU per la valutazione vettorizzata
-static VECTOR_CACHE: Lazy<Mutex<Option<LruCache<(EvaluationContext,u64), ndarray::Array1<f32>>>>> = Lazy::new(|| {
-    // Capacità maggiore (i risultati vettoriali sono più grandi)
-    Mutex::new(None)
-});
+static VECTOR_CACHE: OnceLock<VectorCache> = OnceLock::new();
 static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
 static CACHE_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
 pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
-    let capacity = NonZeroUsize::new(size.max(1))
-        .ok_or("La dimensione della cache deve essere maggiore di 0")?;
-
-    if let Ok(mut cache) = VECTOR_CACHE.lock() {
-        *cache = Some(LruCache::new(capacity));
-    } else {
-        return Err("Impossibile inizializzare la cache vettoriale".into());
-    }
+    VECTOR_CACHE
+        .set(Cache::new(size.max(1) as u64))
+        .map_err(|_| "Cache già inizializzata")?;
 
     Ok(())
 }
@@ -34,71 +26,48 @@ pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Crea una chiave per la cache vettoriale basata sull'hash del nodo e sui dati
 pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (EvaluationContext, u64) {
-    // use std::hash::{Hash, Hasher};
-    // use std::collections::hash_map::DefaultHasher;
-    // 
-    // let mut hasher = DefaultHasher::new();
-    // data.shape().hash(&mut hasher);
-    // for &value in data.iter() {
-    //     value.to_bits().hash(&mut hasher);
-    // }
-    // let data_hash = hasher.finish();
-    // 
-    // (context, node_hash, data_hash)
     (context, node_hash)
 }
 
 
 /// Ottiene un valore dalla cache vettoriale
-pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<ndarray::Array1<f32>> {
-    increment_cache_request();
-
-    if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
-        if let Some(ref mut cache) = cache_opt.as_mut() {
-            let result = cache.get(key).cloned();
-            if result.is_some() {
-                increment_cache_hit();
-            }
-            return result;
-        }
-    }
-    None
+pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<Arc<Array1<f32>>> {
+    VECTOR_CACHE.get()?.get(key)
 }
 
 
 
 /// Inserisce un valore nella cache vettoriale
-pub fn put_vector_cache(key: (EvaluationContext, u64), value: ndarray::Array1<f32>) {
-    if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
-        if let Some(ref mut cache) = cache_opt.as_mut() {
-            cache.put(key, value);
-        }
+pub fn put_vector_cache(key: (EvaluationContext, u64), value: Array1<f32>) {
+    if let Some(cache) = VECTOR_CACHE.get() {
+        cache.insert(key, Arc::new(value));
     }
 }
 
 /// Pulisce entrambe le cache
 pub fn clear_cache(context: EvaluationContext) {
-    if let Ok(mut cache_opt) = VECTOR_CACHE.lock() {
-        if let Some(ref mut cache) = cache_opt.as_mut() {
-            let keys_to_remove: Vec<_> = cache.iter()
-                .filter(|(k, _)| k.0 == context)
-                .map(|(k, _)| k.clone())
-                .collect();
+    if let Some(cache) = VECTOR_CACHE.get() {
 
-            for key in keys_to_remove {
-                cache.pop(&key);
-            }
+        let keys_to_remove: Vec<_> = cache.iter()
+            .filter(|(k, _)| k.0 == context)
+            .map(|(k, _)| k.deref().clone())
+            .collect();
+
+        for key in keys_to_remove {
+            cache.remove(&key);
         }
     }
+
 }
 
 
 /// Restituisce statistiche sulla cache vettoriale
 pub fn cache_stats() -> (usize, usize) {
-    if let Ok(cache_opt) = VECTOR_CACHE.lock() {
-        if let Some(ref cache) = cache_opt.as_ref() {
-            return (cache.len(), cache.cap().get());
-        }
+    if let Some(cache) = VECTOR_CACHE.get() {
+        return (
+            cache.entry_count() as usize,
+            cache.policy().max_capacity().unwrap_or(0) as usize,
+        )
     }
     (0, 0)
 }
