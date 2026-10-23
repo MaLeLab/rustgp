@@ -32,7 +32,8 @@ pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (E
 
 /// Ottiene un valore dalla cache vettoriale
 pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<Arc<Array1<f32>>> {
-    VECTOR_CACHE.get()?.get(key)
+    increment_cache_request();
+    VECTOR_CACHE.get()?.get(key).inspect(|_| increment_cache_hit())
 }
 
 

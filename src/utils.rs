@@ -24,43 +24,58 @@ pub fn v(s: String) -> StyledContent<String> { s.white() }
 
 pub const TERM_WIDTH: usize = 80;
 
-#[macro_export] macro_rules! surround {
-    ( $($item:expr),* $(,)? ) => {{
+#[macro_export]
+macro_rules! surround {
+    ($($item:expr),* $(,)?) => {{
         use crossterm::style::Stylize;
         use std::fmt::Write;
-        use std::cmp::max;
 
-        let width = $crate::utils::TERM_WIDTH - 3;
-        let mut visible_len = 0;
+        let width = $crate::utils::TERM_WIDTH.saturating_sub(3);
+        let mut visible_len = 0usize;
         let mut buffer = String::new();
-        let mut truncated = false;
 
         let _ = write!(buffer, "{}", "│  ".dark_grey());
 
-        $(
-            if !truncated {
-                let item_len = $item.content().len() + 1;
+        'items: {
+            $(
+                let item = $item;
+                let content = item.content();
+                let item_len = content.chars().count() + 1;
+
                 if visible_len + item_len > width {
-                    if item_len > 6 {
-                        let shorted = $item.content().chars().take(width - visible_len - 7).collect::<String>();
-                        let _ = write!(buffer, "{}", shorted);
-                        visible_len += shorted.len();
+                    const ELLIPSIS: &str = "[...]";
+                    let remaining = width.saturating_sub(visible_len);
+
+                    if remaining >= ELLIPSIS.len() {
+                        let available = remaining - ELLIPSIS.len();
+
+                        let shortened: String =
+                            content.chars().take(available).collect();
+
+                        let _ = write!(buffer, "{}", shortened);
+                        visible_len += shortened.chars().count();
+
+                        let _ = write!(buffer, "{}", ELLIPSIS);
+                        visible_len += ELLIPSIS.len();
+                    } else {
+                        let _ = write!(buffer, "{}", ".".repeat(remaining));
+                        visible_len += remaining;
                     }
 
-                    let _ = write!(buffer, "{}", "[...]");
-                    visible_len += 5;
-                    truncated = true;
-                } else {
-                    visible_len += item_len;
-                    let _ = write!(buffer, "{} ", $item);
+                    break 'items;
                 }
-            }
-        )*
 
-        let padding_len = max(0, width - visible_len);
-        let ending = format!("{}│", " ".repeat(padding_len));
+                let _ = write!(buffer, "{} ", item);
+                visible_len += item_len;
+            )*
+        }
 
-        let _ = write!(buffer, "{}", ending.dark_grey());
+        let padding = width.saturating_sub(visible_len);
+        let _ = write!(
+            buffer,
+            "{}",
+            format!("{}│", " ".repeat(padding)).dark_grey()
+        );
 
         buffer
     }};

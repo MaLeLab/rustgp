@@ -5,7 +5,6 @@ use crate::nodes::vectorized::vectorize_data;
 use crate::nodes::VectorizedEval;
 use crate::nodes::{EvaluationContext, Node, dominates, get_cache_hit_ratio, Simplifier};
 use crate::operations::{crossover, mutate, ramped_half_and_half};
-use ndarray::Array2;
 use rand::prelude::*;
 use rand::rngs::StdRng;
 use rayon::prelude::*;
@@ -546,7 +545,7 @@ fn evaluate_individual(
     pool: &mut Vec<Array1<f32>>,
     hash_memo: &mut HashMemo,
 ) -> Vec<f32> {
-    let predictions = individual.eval_batch_vectorized(data, context, out, pool, hash_memo);
+    let _ = individual.eval_batch_vectorized(data, context, out, pool, hash_memo);
     let pred_slice = out
         .as_slice()
         .expect("vectorized predictions should be contiguous");

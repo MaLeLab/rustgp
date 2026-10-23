@@ -289,15 +289,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", b(&header!("rustgp - symbolic regression made in rust")));
         println!("{}", surround!(&b("")));
 
-        #[cfg(feature = "vectorized")]
-        println!("{}", surround!(&"Vectorized mode activated!".green()));
-
-        #[cfg(not(feature = "vectorized"))]
-        println!("{}", surround!(&"Scalar mode activated!".yellow()));
-
-        #[cfg(feature = "float32")]
-        println!("{}", surround!(&"32-bit precision".cyan()));
-
         println!("{}", surround!("Cache initialized".dark_magenta(), v("-".to_string()), v(cache_size.to_string())));
         println!("{}", surround!(k("Available cores:"), v(available_cores.to_string())));
         println!("{}", surround!(k("Cores used:"), v(cores_to_use.to_string())));
