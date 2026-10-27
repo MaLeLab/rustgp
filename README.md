@@ -23,6 +23,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Multiple validation metrics—Support for tracking multiple objectives on validation data
 - Expression simplification—Automatic simplification of symbolic expressions
 - Age-based population management—Configurable age limits for individuals
+- JSON result export—Save the best individual and its fitness to a JSON file
 
 
 
@@ -48,6 +49,8 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-si
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output-type tui
 # CSV logging for evolution metrics
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv-output results.csv --csv-metrics best_fitness,diversity,generation_time
+# JSON result output for the best individual
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
 # Expression simplification enabled
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
 # Multiple validation metrics tracking
@@ -152,6 +155,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--no-progress` |  | Disable progress bar                                 | false         |
 | `--csv-output` |  | CSV file path for logging evolution metrics          | None          |
 | `--csv-metrics` |  | Comma-separated list of metrics to log               | See below     |
+| `--result`    |  | JSON file path where to save results (best individual)| None          |
 | `--simplify`  |  | Enable expression simplification during evolution    | false         |
 | `--val-metrics` |  | Multiple validation metrics (comma-separated)        | mse           |
 | `--age-limit` |  | Maximum age for individuals before removal           | -1 (disabled) |
@@ -318,6 +322,29 @@ When `--csv-output` is given without `--csv-metrics`, the default set is
 A `generation` column is always written first, regardless of the selected metrics.
 Rows are written every `--generation-logging-step` generations, plus the last one.
 
+### JSON Result Export
+The `--result` parameter allows you to export the best individual found at the end of evolution (after simplification, if enabled) along with its fitness values to a JSON file:
+
+```bash
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
+```
+
+The resulting JSON file contains:
+- `best` - String representation of the best evolved expression
+- `fitness` - Array containing the fitness value(s) of the best individual
+
+Example output (`results.json`):
+```json
+{
+  "best": "( ( ( By + ( ( ( Bx - Bz ) - -1.0473194 ) - Bz ) ) + ( 2 * mom ) ) + ( mom * Bz ) )",
+  "fitness": [
+    0.07668805,
+    85.0,
+    4.0
+  ]
+}
+```
+
 
 ### Real-world Examples
 ``` bash
@@ -454,9 +481,10 @@ no_progress = false         # Hide progress bar
 pstdout = false             # Progress to stdout
 cache_size = 100000         # Cache size
 
-# CSV logging
+# CSV logging and results export
 csv_output = "results.csv"
 csv_metrics = ["best_fitness", "diversity", "generation_time"]
+result = "results.json"         # JSON file for saving the best individual
 ```
 
 ### Using Configuration Files

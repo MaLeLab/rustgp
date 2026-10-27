@@ -10,6 +10,7 @@ mod ui;
 mod utils;
 mod logger;
 mod config;
+mod result;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -71,6 +72,8 @@ struct Args {
     generation_logging_step: Option<usize>,
     #[arg(long, help = "Cache size (default: 10000)")]
     cache_size: Option<usize>,
+    #[arg(long, help = "JSON file where to save results (best individual at the end of evolution)")]
+    result: Option<PathBuf>,
     #[arg(long, help = "Output type: progress, tui")]
     output_type: Option<String>,
     #[arg(long, help = "CSV file where to save metrics")]
@@ -123,6 +126,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         no_progress: Some(args.no_progress || config.no_progress.unwrap_or(false)),
         generation_logging_step: args.generation_logging_step.or(config.generation_logging_step),
         cache_size: args.cache_size.or(config.cache_size),
+        result: args.result.or(config.result),
         output_type: args.output_type.or(config.output_type),
         csv_output: args.csv_output.or(config.csv_output),
         csv_metrics: args.csv_metrics.or(config.csv_metrics),
@@ -258,6 +262,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let simplify = final_config.simplify.unwrap_or(false);
 
     let mut metrics:Vec<String> = Vec::new();
+    let result_path = final_config.result;
     let csv_logger = if let Some(csv_path) = &final_config.csv_output {
         let metrics_to_save = if let Some(ref metrics) = final_config.csv_metrics {
             CsvLogger::validate_metrics(metrics)?
@@ -348,6 +353,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|| "none".to_string().dark_grey());
 
         println!("{}", surround!("Output".yellow().bold()));
+        if let Some(result_path) = result_path.as_ref() {
+            println!("{}",surround!(k("   Result output:"), v(result_path.display().to_string())));
+        }
         println!("{}",surround!(k("   CSV output:"), csv_path));
         if let Some((first, rest)) = metrics.split_first(){
             println!("{}",surround!(k("   Metrics to save:"), v(first.clone())));
@@ -390,6 +398,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         variables: variables_obj,
         target_index,
         notifier,
+        result_path,
         csv_logger,
         n_cores: cores_to_use,
         simplify,

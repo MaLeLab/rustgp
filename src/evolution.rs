@@ -1,3 +1,4 @@
+use crate::result::EvolutionResult;
 use std::cmp::min;
 use crate::Individual;
 use crate::fitness::FitnessFunction;
@@ -9,6 +10,8 @@ use rand::prelude::*;
 use rand::rngs::StdRng;
 use rayon::prelude::*;
 use std::collections::HashSet;
+use std::fs::File;
+use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::ui::EvolutionEvent;
@@ -329,6 +332,16 @@ pub fn evolve(
     let final_diversity = calculate_diversity(&population);
     let best_simp = simplify_individual(best_individual);
     let best_simp_str = best_simp.describe();
+
+    if let Some(result_path) = params.result_path {
+        let r = EvolutionResult {
+            best: best_simp_str.clone(),
+            fitness: best_fitness.clone(),
+        };
+        let json_str = serde_json::to_string_pretty(&r)?;
+        let mut file = File::create(result_path)?;
+        file.write_all(json_str.as_bytes())?;
+    }
 
     params.notifier.notify(EvolutionEvent::EvolutionComplete {
         final_fitness: best_fitness.clone(),
