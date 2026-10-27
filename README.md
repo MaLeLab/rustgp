@@ -520,6 +520,7 @@ cargo run -- --config experiments/housing.toml --output-type tui
 - **tikv-jemallocator** (0.6.0) - High-performance memory allocator
 - **toml** (0.8.23) - TOML configuration file parsing
 - **serde** (1.0.219) - Deserialization of the configuration file
+- **serde_json** (1.0) - Serialization of JSON result file
 - **rustc-hash** (2.1.2) - Fast hashing (FxHasher) for structural tree hashes
 
 
