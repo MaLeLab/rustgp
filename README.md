@@ -33,10 +33,10 @@ The genetic programming application can be run from the command line with variou
 
 ### Basic Usage
 ```bash
-# Build the release binary
-cargo build --release
+# Build the release binary with native CPU optimizations (recommended for maximum performance)
+RUSTFLAGS="-C target-cpu=native" cargo build --release
 # Example based on CSV dataset
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header
+cargo run --release -- --dataset data.csv --variables 0,1,2 --target 3 --header
 # Example with TSV file (tab-separated)
 cargo run -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
 # Personalized function set
@@ -389,9 +389,11 @@ cargo run -- \
 
 
 ### Performance Tuning
+For maximum computational throughput, compile and run in release mode with native host CPU target flags (`RUSTFLAGS="-C target-cpu=native"`). This enables LLVM to auto-vectorize and exploit the full native instruction set (e.g., AVX2, AVX-512, FMA, NEON) available on the host processor:
+
 ``` bash
-# High-performance configuration for large datasets
-cargo run --release -- \
+# High-performance configuration for large datasets with native CPU optimizations
+RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
   --dataset large_data.csv \
   --variables 0,1,2,3,4,5,6,7,8,9 \
   --target 10 \
@@ -404,7 +406,7 @@ cargo run --release -- \
   --fset sum,mul,div,sqrt
 
 # Quick test run with a minimal function set
-cargo run --release -- \
+RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
   --dataset test_data.csv \
   --variables 0,1 \
   --target 2 \
@@ -413,7 +415,7 @@ cargo run --release -- \
   --fset sum,mul
 ```
 
-Real runs should always use `--release`; debug builds are far slower for evolution.
+Real runs should always use `--release` with `RUSTFLAGS="-C target-cpu=native"`; unoptimized debug builds are far slower for evolution.
 For batch and benchmark runs, add `--no-progress` or `--output-type empty`.
 
 ### TUI Mode Features
@@ -432,8 +434,11 @@ The new **Terminal User Interface (TUI)** mode provides an interactive experienc
 # Standard release build
 cargo build --release
 
-# Run in release mode
-cargo run --release -- \
+# Recommended release build with native CPU optimization (best performance)
+RUSTFLAGS="-C target-cpu=native" cargo build --release
+
+# Run in release mode with native optimizations
+RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
   --dataset data.csv \
   --variables 0,1,2 \
   --target 3 \
@@ -520,6 +525,7 @@ cargo run -- --config experiments/housing.toml --output-type tui
 
 
 ## Performance
+- Optimal execution speed with `RUSTFLAGS="-C target-cpu=native" cargo run --release` leveraging host SIMD instruction sets (AVX2, AVX-512, FMA, NEON) for LLVM auto-vectorization
 - Utilizes all available CPU cores through Rayon parallelization
 - Vectorized batch evaluation using `ndarray` for high computational throughput
 - 32-bit floating-point (`f32`) precision for memory and cache efficiency
