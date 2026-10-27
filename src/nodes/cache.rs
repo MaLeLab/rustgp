@@ -18,34 +18,22 @@ static CACHE_REQUESTS: AtomicU64 = AtomicU64::new(0);
 pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
     VECTOR_CACHE
         .set(Cache::new(size.max(1) as u64))
-        .map_err(|_| "Cache già inizializzata")?;
+        .map_err(|_| "Cache already initialized")?;
 
     Ok(())
 }
 
-
-/// Crea una chiave per la cache vettoriale basata sull'hash del nodo e sui dati
-pub fn create_vector_cache_key(context: EvaluationContext, node_hash: u64) -> (EvaluationContext, u64) {
-    (context, node_hash)
-}
-
-
-/// Ottiene un valore dalla cache vettoriale
 pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<Arc<Array1<f32>>> {
     increment_cache_request();
     VECTOR_CACHE.get()?.get(key).inspect(|_| increment_cache_hit())
 }
 
-
-
-/// Inserisce un valore nella cache vettoriale
 pub fn put_vector_cache(key: (EvaluationContext, u64), value: Array1<f32>) {
     if let Some(cache) = VECTOR_CACHE.get() {
         cache.insert(key, Arc::new(value));
     }
 }
 
-/// Pulisce entrambe le cache
 pub fn clear_cache(context: EvaluationContext) {
     if let Some(cache) = VECTOR_CACHE.get() {
 
@@ -61,9 +49,7 @@ pub fn clear_cache(context: EvaluationContext) {
 
 }
 
-
-/// Restituisce statistiche sulla cache vettoriale
-pub fn cache_stats() -> (usize, usize) {
+/*pub fn cache_stats() -> (usize, usize) {
     if let Some(cache) = VECTOR_CACHE.get() {
         return (
             cache.entry_count() as usize,
@@ -71,7 +57,7 @@ pub fn cache_stats() -> (usize, usize) {
         )
     }
     (0, 0)
-}
+}*/
 
 
 pub fn increment_cache_hit() {

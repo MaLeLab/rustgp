@@ -1,5 +1,5 @@
 use ndarray::{Array1, Array2, ArrayView2, Zip};
-use crate::nodes::cache::{create_vector_cache_key, get_vector_cache, put_vector_cache, EvaluationContext};
+use crate::nodes::cache::{get_vector_cache, put_vector_cache, EvaluationContext};
 use super::core::{HashMemo, Node};
 
 pub trait VectorizedEval {
@@ -29,7 +29,7 @@ impl VectorizedEval for Node {
         }
 
         let node_hash = self.calculate_hash_cached(hash_memo);
-        let cache_key = create_vector_cache_key(context, node_hash);
+        let cache_key = (context, node_hash);
 
         // Check if result is already in cache
         if let Some(cached_result) = get_vector_cache(&cache_key) {
