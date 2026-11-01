@@ -295,6 +295,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(&b("")));
 
         println!("{}", surround!("Cache initialized".dark_magenta(), v("-".to_string()), v(cache_size.to_string())));
+        #[cfg(feature = "simd")]
+        println!("{}", surround!(k("SIMD optimization:"), v("enabled".to_string())));
         println!("{}", surround!(k("Available cores:"), v(available_cores.to_string())));
         println!("{}", surround!(k("Cores used:"), v(cores_to_use.to_string())));
         println!("{}", fset_output);

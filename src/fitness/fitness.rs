@@ -1,3 +1,4 @@
+#![cfg(not(feature = "simd"))]
 use crate::nodes::{count_nodes, Node};
 
 pub trait FitnessFunction: Send + Sync {
