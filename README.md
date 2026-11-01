@@ -504,6 +504,20 @@ cargo run -- --config config.toml --pop 2000 --generations 1000
 cargo run -- --config experiments/housing.toml --output-type tui
 ```
 
+## SIMD Fitness Evaluation
+
+An optional SIMD implementation is available for fitness evaluation and may provide a modest speedup. To enable it, build and run in release mode with the `simd` feature and native CPU optimizations; this is most useful on CPUs that support AVX-512:
+
+```bash
+RUSTFLAGS="-C target-cpu=native" cargo run --release --features simd -- \
+  --dataset data.csv \
+  --variables 0,1,2 \
+  --target 3 \
+  --header
+```
+
+The actual performance gain depends on the CPU, dataset, and workload, and is not guaranteed. Binaries built with `target-cpu=native` should only be run on compatible CPUs.
+
 
 ## Dependencies
 - **rand** (0.9.1) - Random number generation for mutations and selections
