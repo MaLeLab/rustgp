@@ -357,8 +357,8 @@ fn calc_depth(node: &Node, d: usize) -> usize {
     }
 }
 
-pub fn dominates(first_objectives: &Vec<f32>, second_objectives: &Vec<f32>) -> bool {
-    assert_eq!(first_objectives.len(), second_objectives.len());
+pub fn dominates(first_objectives: &[f32], second_objectives: &[f32]) -> bool {
+    debug_assert_eq!(first_objectives.len(), second_objectives.len());
     if first_objectives.len() == 1 && second_objectives.len() == 1 {
         return first_objectives[0] < second_objectives[0];
     }

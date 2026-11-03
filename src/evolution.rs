@@ -16,7 +16,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
-use std::sync::Arc;
 use ndarray::{Array1, ArrayView2};
 use rand::seq::index::sample;
 use crate::config::EvolutionParams;
@@ -30,7 +29,6 @@ pub fn evolve(
     params.notifier.notify(EvolutionEvent::PopulationInitStart {
         total_size: params.population_size
     });
-    let is_multi = params.fitness_function.n_objectives() >= 2;
 
 
     let (vect_data, target_vec) = {
@@ -115,18 +113,8 @@ pub fn evolve(
         population.extend(tobe);
     }
 
-    if is_multi {
-        population_pareto_sort(&mut population, params.n_cores);
-    } else {
-        population.sort_by(|a, b| {
-            let wf = vec![f32::INFINITY];
-            let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
-            let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
-            a_fitness
-                .partial_cmp(&b_fitness)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-    }
+    population_pareto_sort(&mut population, params.fitness_function.n_objectives());
+
 
     let initial_diversity = calculate_diversity(&population);
     let init_elapsed = start_time.elapsed();
@@ -288,19 +276,8 @@ pub fn evolve(
             elapsed: gen_start.elapsed(),
             removed,
         });
-        
-        if is_multi {
-            population_pareto_sort(&mut combined_population, params.n_cores);
-        } else {
-            combined_population.sort_by(|a, b| {
-                let wf = vec![f32::INFINITY];
-                let a_fitness = a.fitness.as_ref().unwrap_or(&wf);
-                let b_fitness = b.fitness.as_ref().unwrap_or(&wf);
-                a_fitness
-                    .partial_cmp(&b_fitness)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-        }
+
+        population_pareto_sort(&mut combined_population, params.fitness_function.n_objectives());
         population = combined_population[..params.population_size].to_vec();
 
         if params.age_limit > 0 {
@@ -355,37 +332,79 @@ pub fn evolve(
     Ok(())
 }
 
-fn population_pareto_sort(population: &mut Vec<Individual>, n_cores: usize) {
-    // Prima calcola i fronti di Pareto
-    let fronts = if population.len() > 5000 && n_cores > 4 {
-        calculate_pareto_fronts_parallel(population)
-    } else {
-        calculate_pareto_fronts(population)
-    };
+fn individual_comparator(a: &Individual, b: &Individual) -> std::cmp::Ordering {
+    let a_fitness = a.fitness.as_ref().expect("Individual with no fitness");
+    let b_fitness = b.fitness.as_ref().expect("Individual with no fitness");
+    a_fitness
+        .partial_cmp(b_fitness)
+        .expect("Fitness comparison failed")
+}
 
+fn population_pareto_sort(population: &mut Vec<Individual>, n_objectives: usize) {
+    assert!(n_objectives > 0);
 
-    let mut front_of = vec![usize::MAX; population.len()];
-    for (front_idx, front_indices) in fronts.iter().enumerate() {
-        for &individual_idx in front_indices {
-            front_of[individual_idx] = front_idx;
-        }
+    population.sort_by(individual_comparator);
+
+    if n_objectives == 1 {
+        return
     }
 
-    let wf = vec![f32::INFINITY];
-    let mut order: Vec<usize> = (0..population.len()).collect();
-    order.sort_by(|&a, &b| {
-        let front_cmp = front_of[a].cmp(&front_of[b]);
-        if front_cmp == std::cmp::Ordering::Equal {
-            let a_fitness = population[a].fitness.as_ref().unwrap_or(&wf);
-            let b_fitness = population[b].fitness.as_ref().unwrap_or(&wf);
-            a_fitness
-                .partial_cmp(b_fitness)
-                .unwrap_or(std::cmp::Ordering::Equal)
+    let mut fronts: Vec<usize> = Vec::with_capacity(population.len());
+    let mut front_elements = Vec::new();
+    for individual in population.iter() {
+        let fitness = individual.fitness.as_ref().expect("Individual with no fitness");
+        let found = if n_objectives == 2 {
+            front_of_last_dominates(&front_elements, fitness)
         } else {
-            front_cmp
-        }
-    });
+            front_of_all_dominated(&front_elements, fitness)
+        };
 
+        if let Some(candidate_front) = found {
+            fronts.push(candidate_front);
+            front_elements[candidate_front].push(fitness);
+        } else {
+            let candidate_front = front_elements.len();
+            fronts.push(candidate_front);
+            front_elements.push(vec![fitness]);
+        }
+    }
+    sort_by_front(population, &fronts);
+
+}
+
+fn front_of_last_dominates(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> Option<usize>{
+    for (front, last) in front_elements.iter().enumerate() {
+        if !dominates(last.last().expect("No last element of front"), fitness){
+            return Some(front);
+        }
+    }
+    None
+}
+
+fn front_of_all_dominated(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> Option<usize> {
+    let mut candidate_front = None;
+    for (front, fitness_list) in front_elements.iter().enumerate() {
+        let mut is_dominated = false;
+        for f in fitness_list {
+            if dominates(f, fitness){
+                is_dominated = true;
+                break;
+            }
+        }
+        if !is_dominated {
+            candidate_front = Some(front);
+            break;
+        }
+    }
+    candidate_front
+}
+
+fn sort_by_front(population: &mut Vec<Individual>, front_of: &[usize]) {
+    let mut order: Vec<usize> = (0..population.len()).collect();
+    order.sort_by(|&a, &b|
+        front_of[a].cmp(&front_of[b])
+            .then_with(|| individual_comparator(&population[a], &population[b]))
+    );
     apply_permutation(population, &order);
 }
 
@@ -393,7 +412,7 @@ fn apply_permutation<T>(items: &mut Vec<T>, order: &[usize]) {
     debug_assert_eq!(items.len(), order.len());
 
     let mut pos: Vec<usize> = vec![0; order.len()];
-    for (new_idx, &old_idx) in order.iter().enumerate() {
+        for (new_idx, &old_idx) in order.iter().enumerate() {
         pos[old_idx] = new_idx;
     }
     for i in 0..items.len() {
@@ -405,110 +424,6 @@ fn apply_permutation<T>(items: &mut Vec<T>, order: &[usize]) {
     }
 }
 
-pub fn calculate_pareto_fronts(population: &Vec<Individual>) -> Vec<Vec<usize>> {
-    let mut remaining_indices: Vec<usize> = (0..population.len()).collect();
-    let mut fronts = Vec::new();
-
-    while !remaining_indices.is_empty() {
-        let mut current_front_indices = Vec::new();
-        let mut to_remove = Vec::new();
-
-        for (i, &idx) in remaining_indices.iter().enumerate() {
-            let mut dominated = false;
-
-            if population[idx].fitness.is_none() {
-                continue;
-            }
-
-            for &other_idx in &remaining_indices {
-                if idx != other_idx {
-                    if let (Some(fitness_idx), Some(fitness_other)) =
-                        (&population[idx].fitness, &population[other_idx].fitness)
-                    {
-                        if dominates(fitness_other, fitness_idx) {
-                            dominated = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if !dominated {
-                current_front_indices.push(idx);
-                to_remove.push(i);
-            }
-        }
-
-        for &i in to_remove.iter().rev() {
-            remaining_indices.remove(i);
-        }
-
-        if !current_front_indices.is_empty() {
-            fronts.push(current_front_indices);
-        } else {
-            fronts.push(remaining_indices.clone());
-            break;
-        }
-    }
-
-    fronts
-}
-
-pub fn calculate_pareto_fronts_parallel(population: &Vec<Individual>) -> Vec<Vec<usize>> {
-    let n = population.len();
-    let mut fronts = Vec::new();
-
-    let domination_matrix = Arc::new(
-        (0..n).into_par_iter()
-            .map(|i| {
-                (0..n).into_par_iter()
-                    .map(|j| {
-                        if i == j {
-                            false
-                        } else if let (Some(fitness_i), Some(fitness_j)) = 
-                            (&population[i].fitness, &population[j].fitness) {
-                            dominates(fitness_j, fitness_i)
-                        } else {
-                            false
-                        }
-                    })
-                    .collect::<Vec<bool>>()
-            })
-            .collect::<Vec<Vec<bool>>>()
-    );
-
-    let mut remaining: Vec<usize> = (0..n).collect();
-    
-    while !remaining.is_empty() {
-        let domination_counts: Vec<(usize, usize)> = remaining
-            .par_iter()
-            .map(|&idx| {
-                let count = remaining.iter()
-                    .filter(|&&other_idx| other_idx != idx && domination_matrix[idx][other_idx])
-                    .count();
-                (idx, count)
-            })
-            .collect();
-
-        // Trova tutti gli individui con domination count = 0 (fronte corrente)
-        let current_front: Vec<usize> = domination_counts
-            .into_iter()
-            .filter_map(|(idx, count)| if count == 0 { Some(idx) } else { None })
-            .collect();
-
-        if current_front.is_empty() {
-            // Fallback: aggiungi tutti i rimanenti
-            fronts.push(remaining);
-            break;
-        }
-
-        // Rimuovi il fronte corrente dai rimanenti
-        remaining.retain(|&idx| !current_front.contains(&idx));
-        fronts.push(current_front);
-    }
-
-    fronts
-}
 
 fn tournament(rng: &mut impl Rng, pop_size: usize) -> usize {
     assert!(pop_size > 0);
