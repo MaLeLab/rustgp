@@ -354,50 +354,35 @@ fn population_pareto_sort(population: &mut Vec<Individual>, n_objectives: usize)
     let mut front_elements = Vec::new();
     for individual in population.iter() {
         let fitness = individual.fitness.as_ref().expect("Individual with no fitness");
-        let found = if n_objectives == 2 {
+        let front = if n_objectives == 2 {
             front_of_last_dominates(&front_elements, fitness)
         } else {
             front_of_all_dominated(&front_elements, fitness)
         };
 
-        if let Some(candidate_front) = found {
-            fronts.push(candidate_front);
-            front_elements[candidate_front].push(fitness);
-        } else {
-            let candidate_front = front_elements.len();
-            fronts.push(candidate_front);
+        if front == front_elements.len() {
             front_elements.push(vec![fitness]);
+        } else {
+            front_elements[front].push(fitness);
         }
+        fronts.push(front);
+
     }
     sort_by_front(population, &fronts);
 
 }
 
-fn front_of_last_dominates(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> Option<usize>{
-    for (front, last) in front_elements.iter().enumerate() {
-        if !dominates(last.last().expect("No last element of front"), fitness){
-            return Some(front);
-        }
-    }
-    None
+fn front_of_last_dominates(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> usize{
+    front_elements.partition_point(|front| dominates(
+        front.last().expect("No last element of front"),
+        fitness)
+    )
 }
 
-fn front_of_all_dominated(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> Option<usize> {
-    let mut candidate_front = None;
-    for (front, fitness_list) in front_elements.iter().enumerate() {
-        let mut is_dominated = false;
-        for f in fitness_list {
-            if dominates(f, fitness){
-                is_dominated = true;
-                break;
-            }
-        }
-        if !is_dominated {
-            candidate_front = Some(front);
-            break;
-        }
-    }
-    candidate_front
+fn front_of_all_dominated(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> usize {
+    front_elements.partition_point(|front|{
+        front.iter().any(|f| dominates(f, fitness))
+    })
 }
 
 fn sort_by_front(population: &mut Vec<Individual>, front_of: &[usize]) {
