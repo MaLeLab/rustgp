@@ -363,13 +363,6 @@ fn population_pareto_sort(population: &mut Vec<Individual>, n_cores: usize) {
         calculate_pareto_fronts(population)
     };
 
-    let mut individual_to_front = std::collections::HashMap::new();
-    for (front_idx, front_indices) in fronts.iter().enumerate() {
-        for &individual_idx in front_indices {
-            let individual_hash = population[individual_idx].tree.calculate_hash();
-            individual_to_front.insert(individual_hash, front_idx);
-        }
-    }
 
     let mut front_of = vec![usize::MAX; population.len()];
     for (front_idx, front_indices) in fronts.iter().enumerate() {
@@ -393,7 +386,6 @@ fn population_pareto_sort(population: &mut Vec<Individual>, n_cores: usize) {
         }
     });
 
-    // Applica la permutazione riordinando `population` in place.
     apply_permutation(population, &order);
 }
 
