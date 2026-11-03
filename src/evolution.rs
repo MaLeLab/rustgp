@@ -55,7 +55,6 @@ pub fn evolve(
     let validation_data = &vect_validation;
     let mut validation_scratch = Array1::<f32>::zeros(vect_validation.nrows());
     let mut validation_pool: Vec<Array1<f32>> = Vec::new();
-    let mut validation_hash_memo: HashMemo = HashMemo::default();
     
     let mut population: Vec<Individual> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
@@ -149,6 +148,7 @@ pub fn evolve(
         let mut val_results = Vec::new();
         
         for val_metric in params.val_metrics.iter() {
+            let mut validation_hash_memo = HashMemo::default();
             val_results.push(evaluate_individual(
                 &population[0].tree,
                 validation_data.view(),
@@ -317,6 +317,7 @@ pub fn evolve(
     let mut best_validation = Vec::new();
 
     for val_metric in params.val_metrics.iter() {
+        let mut validation_hash_memo = HashMemo::default();
         best_validation.push(crate::evolution::evaluate_individual(
             &best_individual,
             validation_data.view(),
