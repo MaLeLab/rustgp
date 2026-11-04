@@ -13,7 +13,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Variable handling with custom naming
 - Multi-threading support
 - Progress tracking with visual indicators
-- LRU caching for optimization
+- Caching for optimization
 - Robust error handling
 - Vectorized batch evaluation (32-bit floating point `f32`)
 - Modular UI framework - Observer-based progress tracking with multiple output modes
@@ -149,7 +149,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--validation` | `-w` | Validation data range `start:end`, both ends inclusive | All data    |
 | `--fset`      | `-f` | Custom function set (comma-separated)                | All functions |
 | `--fitness`   |  | Fitness function type                                | mse_depth     |
-| `--cache-size` |  | LRU cache size for expression evaluation             | 10000         |
+| `--cache-size` |  | Maximum number of entries in the expression cache    | 10000         |
 | `--output-type` |  | Output mode: progress, tui, empty                    | progress      |
 | `--pstdout`   |  | Show progress bar on stdout                          | false         |
 | `--no-progress` |  | Disable progress bar                                 | false         |
@@ -282,7 +282,8 @@ name is rejected with an error.
 ### Dataset Format
 
 The application expects CSV or TSV files with numerical data. There is no comment
-syntax: every line is parsed as data, except the first one when `--header` is passed.
+syntax: blank lines are ignored, and every other line is parsed as data, except the
+first one when `--header` is passed.
 
 Example with header (`--header`, separator auto-detected as `,` from the `.csv` extension):
 ```csv
@@ -320,10 +321,14 @@ unrecognized name is rejected with an error listing the valid ones:
 When `--csv-output` is given without `--csv-metrics`, the default set is
 `best_fitness,diversity,training_fitness,validation_fitness,generation_time,cache_hit_ratio,best_individual`.
 A `generation` column is always written first, regardless of the selected metrics.
+If `generation` is also included in `--csv-metrics`, a second `generation` column is
+written for the selected metric.
 Rows are written every `--generation-logging-step` generations, plus the last one.
 
 ### JSON Result Export
-The `--result` parameter allows you to export the best individual found at the end of evolution (after simplification, if enabled) along with its fitness values to a JSON file:
+The `--result` parameter exports the best individual found at the end of evolution,
+along with its fitness values, to a JSON file. The expression in the JSON output is
+always simplified, regardless of whether `--simplify` is enabled during evolution:
 
 ```bash
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
@@ -419,14 +424,9 @@ Real runs should always use `--release` with `RUSTFLAGS="-C target-cpu=native"`;
 For batch and benchmark runs, add `--no-progress` or `--output-type empty`.
 
 ### TUI Mode Features
-The new **Terminal User Interface (TUI)** mode provides an interactive experience with:
-
-- **Real-time fitness charts** - Visual representation of evolution progress
-- **Live statistics** - Population diversity, cache hit ratio, and performance metrics
-- **Best individual tracking** - Display of the current best solution
-- **Interactive navigation** - Navigate through different views and information panels
-- **Generation progress** - Visual progress indicators for the current generation
-- **Validation metrics** - Side-by-side comparison of training and validation performance
+The **Terminal User Interface (TUI)** displays evolution statistics and the current
+best individual, followed by the final best solution when evolution ends. Press `q`
+or `Esc` to stop the run; the TUI does not provide navigation between views.
 
 ### Build Options
 
@@ -520,22 +520,25 @@ The actual performance gain depends on the CPU, dataset, and workload, and is no
 
 
 ## Dependencies
-- **rand** (0.9.1) - Random number generation for mutations and selections
+The versions below are the requirements declared in `Cargo.toml`; they are not all
+exactly pinned versions.
+
+- **anyhow** (1.0) - Error handling and propagation
+- **rand** (0.9.1) - Random number generation
+- **indicatif** (0.17) - Progress bars and status indicators
+- **ndarray** (0.15) - N-dimensional arrays for data handling
+- **clap** (4.0) - Command line argument parsing
 - **rayon** (1.10.0) - Parallel computation for population evolution
-- **ndarray** (0.15.6) - N-dimensional arrays for data handling
-- **clap** (4.5.40) - Command line argument parsing
-- **indicatif** (0.17.11) - Progress bars and status indicators
-- **num_cpus** (1.17.0) - CPU core detection for optimal parallelization
-- **anyhow** (1.0.98) - Simplified error handling and propagation
-- **once_cell** (1.21.3) - Thread-safe lazy static initialization
-- **lru** (0.12.5) - LRU cache implementation for performance optimization
-- **ratatui** (0.28.1) - Terminal User Interface framework
-- **crossterm** (0.27.0) - Cross-platform terminal manipulation
-- **tikv-jemallocator** (0.6.0) - High-performance memory allocator
-- **toml** (0.8.23) - TOML configuration file parsing
-- **serde** (1.0.219) - Deserialization of the configuration file
-- **serde_json** (1.0) - Serialization of JSON result file
-- **rustc-hash** (2.1.2) - Fast hashing (FxHasher) for structural tree hashes
+- **num_cpus** (1.16) - CPU core detection
+- **moka** (0.12) - Synchronous in-memory cache
+- **ratatui** (0.28) - Terminal User Interface framework
+- **crossterm** (0.27) - Cross-platform terminal manipulation
+- **tikv-jemallocator** (0.6.0) - Memory allocator
+- **toml** (0.8) - TOML configuration file parsing
+- **serde** (1.0) - Serialization and deserialization
+- **serde_json** (1.0) - JSON result serialization
+- **wide** (1.7.1) - SIMD-compatible numeric operations
+- **rustc-hash** (2.0) - Fast hashing for structural tree hashes
 
 
 
@@ -545,14 +548,14 @@ The actual performance gain depends on the CPU, dataset, and workload, and is no
 - Vectorized batch evaluation using `ndarray` for high computational throughput
 - 32-bit floating-point (`f32`) precision for memory and cache efficiency
 - Customizable function sets reduce search space and improve convergence
-- LRU caching reduces redundant computations
+- Caching reduces redundant computations
 - Progress tracking provides real-time feedback during evolution
 
 
 ## Roadmap & TODO List
 
 ### ✅ Completed Features
-- ✔️ **LRU Cache** - Performance optimization with intelligent caching
+- ✔️ **Expression Cache** - Performance optimization with bounded caching
 - ✔️ **Vectorized Operations** - SIMD support when available
 - ✔️ **Multi-threading** - Full parallelization with Rayon
 - ✔️ **Population Diversity** - Metrics to monitor genetic diversity
@@ -560,9 +563,9 @@ The actual performance gain depends on the CPU, dataset, and workload, and is no
 - ✔️ **Custom Variable Names** - Support for descriptive variable labels
 - ✔️ **Fixed Seed** - Complete experiment reproducibility
 - ✔️ **Customizable Function Set** - Granular control over available mathematical operations
-- ✔️ **Multi-objective Optimization** - Support for multi-objective optimization (NSGA-II) with Lexicographic order
+- ✔️ **Multi-objective Optimization** - Fitness objectives are ordered using Pareto dominance and lexicographic ordering; this is not a full NSGA-II implementation
 - ✔️ **Selectable Fitness Functions** - Multiple fitness evaluation methods (MSE, MAE, R²)
-- ✔️ **Configurable Cache Size** - Customizable LRU cache size for memory optimization
+- ✔️ **Configurable Cache Size** - Set the maximum number of cached expressions
 - ✔️ **32-bit Float Precision** - Single-precision (`f32`) evaluation for memory and performance efficiency
 - ✔️ **Real-time Plotting** - Live charts of evolution progress
 - ✔️ **CSV Logging** - Comprehensive evolution metrics logging
@@ -592,7 +595,7 @@ The actual performance gain depends on the CPU, dataset, and workload, and is no
 - ❌ **Constraint Handling** - Support for solution constraints
 - ❌ **Multi-objective Sparsity** - Sparsity instead of Lexicographic sorting
 - ❌ **Batching with Fixed Batch Size** - For working with a large dataset that does not fit in memory
-- ❌ **SIMD** Explicit SIMD instructions
+- ❌ **SIMD** Explicit SIMD instructions for complex operations (i.e. sine, cosine, ...)
 
 #### 📊 Analysis and Visualization
 - ❌ **Population Analytics** - In-depth population analysis

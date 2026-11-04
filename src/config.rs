@@ -106,7 +106,6 @@ pub struct EvolutionParams {
     pub notifier: EvolutionNotifier,
     pub result_path: Option<PathBuf>,
     pub csv_logger: Option<Arc<Mutex<CsvLogger>>>,
-    pub n_cores: usize,
     pub simplify: bool,
     pub age_limit: i16,
     pub generation_logging_step: usize,

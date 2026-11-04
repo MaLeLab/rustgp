@@ -1,6 +1,5 @@
 use std::sync::{Arc, OnceLock};
 use moka::sync::Cache;
-use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 use ndarray::Array1;
 
@@ -34,32 +33,6 @@ pub fn put_vector_cache(key: (EvaluationContext, u64), value: Array1<f32>) {
     }
 }
 
-pub fn clear_cache(context: EvaluationContext) {
-    if let Some(cache) = VECTOR_CACHE.get() {
-
-        let keys_to_remove: Vec<_> = cache.iter()
-            .filter(|(k, _)| k.0 == context)
-            .map(|(k, _)| k.deref().clone())
-            .collect();
-
-        for key in keys_to_remove {
-            cache.remove(&key);
-        }
-    }
-
-}
-
-/*pub fn cache_stats() -> (usize, usize) {
-    if let Some(cache) = VECTOR_CACHE.get() {
-        return (
-            cache.entry_count() as usize,
-            cache.policy().max_capacity().unwrap_or(0) as usize,
-        )
-    }
-    (0, 0)
-}*/
-
-
 pub fn increment_cache_hit() {
     CACHE_HITS.fetch_add(1, Ordering::Relaxed);
 }
@@ -76,10 +49,5 @@ pub fn get_cache_hit_ratio() -> f32 {
     } else {
         hits as f32 / requests as f32 * 100.0
     }
-}
-
-pub fn reset_cache_stats() {
-    CACHE_HITS.store(0, Ordering::Relaxed);
-    CACHE_REQUESTS.store(0, Ordering::Relaxed);
 }
 

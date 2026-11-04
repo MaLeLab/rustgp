@@ -402,7 +402,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         notifier,
         result_path,
         csv_logger,
-        n_cores: cores_to_use,
         simplify,
         age_limit,
         generation_logging_step,
