@@ -368,7 +368,7 @@ fn population_pareto_sort(population: &mut Vec<Individual>, n_objectives: usize)
         fronts.push(front);
 
     }
-    sort_by_front(population, &fronts);
+    sort_by_front(population, &fronts, front_elements.len());
 
 }
 
@@ -385,12 +385,22 @@ fn front_of_all_dominated(front_elements: &[Vec<&[f32]>], fitness: &[f32]) -> us
     })
 }
 
-fn sort_by_front(population: &mut Vec<Individual>, front_of: &[usize]) {
-    let mut order: Vec<usize> = (0..population.len()).collect();
-    order.sort_by(|&a, &b|
-        front_of[a].cmp(&front_of[b])
-            .then_with(|| individual_comparator(&population[a], &population[b]))
-    );
+fn sort_by_front(population: &mut Vec<Individual>, front_of: &[usize], front_number: usize) {
+    debug_assert_eq!(front_of.len(), population.len());
+
+    let mut front_dimensions = vec![0; front_number];
+    for front in front_of.iter() {
+        front_dimensions[*front] += 1;
+    }
+    let mut start_at: Vec<usize> = vec![0; front_number];
+    for i in 1..front_number {
+        start_at[i] = start_at[i-1] + front_dimensions[i-1];
+    }
+    let mut order = vec![0; population.len()];
+    for i in 0..population.len() {
+        order[start_at[front_of[i]]] = i;
+        start_at[front_of[i]] += 1;
+    }
     apply_permutation(population, &order);
 }
 
