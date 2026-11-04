@@ -114,7 +114,6 @@ pub fn evolve(
 
     population_pareto_sort(&mut population, params.fitness_function.n_objectives());
 
-
     let initial_diversity = calculate_diversity(&population);
     let init_elapsed = start_time.elapsed();
     params.notifier.notify(EvolutionEvent::PopulationInitComplete {
@@ -128,11 +127,10 @@ pub fn evolve(
     });
 
 
-    let worst_fitness = vec![f32::INFINITY];
-
     for generation in 0..params.generations {
         let gen_start = Instant::now();
-        let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
+        let best_fitness = population[0].fitness.clone().expect("No fitness found for best individual");
+        let best_descr = population[0].tree.describe();
         let mut val_results = Vec::new();
         
         for val_metric in params.val_metrics.iter() {
@@ -149,7 +147,7 @@ pub fn evolve(
             ));
         }
 
-        let mut new_population: Vec<Individual> = Vec::with_capacity(params.population_size);
+        let mut new_population: Vec<Individual> = Vec::with_capacity(params.population_size*2+1);
         let mut seen_hashes: HashSet<u64> = HashSet::new();
 
         while new_population.len() < params.population_size {
@@ -235,7 +233,7 @@ pub fn evolve(
                 validation_fitness: Some(val_results.clone()),
                 generation_time: Some(gen_elapsed),
                 cache_hit_ratio: Some(cache_ratio),
-                best_individual: Some(population[0].tree.describe()),
+                best_individual: Some(best_descr.clone()),
                 population_size: Some(params.population_size),
                 generation: Some(generation),
             };
@@ -249,36 +247,29 @@ pub fn evolve(
         }
         
         seen_hashes.clear();
-        
-        let mut combined_population = Vec::new();
-        combined_population.extend(new_population);
+
         let mut removed: usize = 0;
         if params.age_limit > 0 {
-            for ind in population.iter() {
-                if ind.ttl > 0 {
-                    combined_population.push(ind.clone());
-                } else {
-                    removed += 1;
-                }
-            }
-        } else {
-            combined_population.extend(population.clone());
+            population.retain(|ind|ind.ttl>0);
+            removed = params.population_size - population.len();
         }
+        new_population.extend(population);
 
 
         params.notifier.notify(EvolutionEvent::GenerationComplete {
             generation,
             best_fitness: best_fitness.clone(),
             best_validation: val_results.clone(),
-            best_individual: population[0].tree.describe().clone(),
+            best_individual: best_descr,
             cache_hit_ratio: cache_ratio,
             diversity,
             elapsed: gen_start.elapsed(),
             removed,
         });
 
-        population_pareto_sort(&mut combined_population, params.fitness_function.n_objectives());
-        population = combined_population[..params.population_size].to_vec();
+        population_pareto_sort(&mut new_population, params.fitness_function.n_objectives());
+        new_population.truncate(params.population_size);
+        population = new_population;
 
         if params.age_limit > 0 {
             for ind in population.iter_mut() {
@@ -289,8 +280,8 @@ pub fn evolve(
         }
     }
 
-    let best_individual = &population[0].tree;
-    let best_fitness = population[0].fitness.as_ref().unwrap_or(&worst_fitness);
+    let best_individual = population[0].tree.clone();
+    let best_fitness = population[0].fitness.clone().expect("No fitness found for best individual");
     let mut best_validation = Vec::new();
 
     for val_metric in params.val_metrics.iter() {
@@ -308,7 +299,7 @@ pub fn evolve(
     }
 
     let final_diversity = calculate_diversity(&population);
-    let best_simp = simplify_individual(best_individual);
+    let best_simp = simplify_individual(&best_individual);
     let best_simp_str = best_simp.describe();
 
     if let Some(result_path) = params.result_path {
@@ -404,7 +395,7 @@ fn sort_by_front(population: &mut Vec<Individual>, front_of: &[usize], front_num
     apply_permutation(population, &order);
 }
 
-fn apply_permutation<T>(items: &mut Vec<T>, order: &[usize]) {
+fn apply_permutation(items: &mut Vec<Individual>, order: &[usize]) {
     debug_assert_eq!(items.len(), order.len());
 
     let mut pos: Vec<usize> = vec![0; order.len()];
