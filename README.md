@@ -8,6 +8,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Tree-based genetic programming
 - Support for multiple mathematical operations (arithmetic, trigonometric, etc.)
 - Multiple fitness functions (MSE, MAE, R²)
+- Optional linear scaling of model predictions during fitness evaluation
 - Parallel execution using Rayon
 - Configurable evolution parameters
 - Variable handling with custom naming
@@ -43,6 +44,8 @@ cargo run -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum,mul,sin,cos
 # Personalized fitness function
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
+# Linear scaling for an error-based fitness function
+cargo run --release -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mse --linear-scaling
 # Personalized configuration of cache for optimized performance
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-size 50000
 # Interactive TUI Mode
@@ -164,6 +167,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--init-max-depth` | | Maximum initial depth             | 5            |
 | `--max-depth` | | Maximum acceptable depth             | 15            |
 | `--depth-wise-sampling` | | During variation operations, first a random depth is sampled and then a random node in that depth is sampled, if disabled, a random node is sampled directly (deeper level nodes are more likely to be sampled in full trees)             | false            |
+| `--linear-scaling` | | Fit an affine transformation `a + b × prediction` on training data before evaluating fitness | false |
 
 Note on `--range` / `--validation`: both bounds are **inclusive** and `end` must be
 strictly less than the number of data rows, so a 1000-row dataset accepts at most
@@ -190,6 +194,11 @@ and a perfect fit scores 0. Non-finite results are mapped to infinity.
 
 Note that `mse_depth` counts tree nodes while the `_length` variants use the length of
 the printed expression, so their second objective is on a different scale.
+
+With `--linear-scaling`, the affine coefficients are fitted on the training data for
+each individual and reused when evaluating validation data. Scaling has no effect on
+the `ac` and `ac_length` fitness scores, which depend on absolute correlation; use it
+with error-based fitness functions such as `mse` or `mae` instead.
 
 **Fitness Function Characteristics:**
 ``` bash
@@ -479,7 +488,8 @@ validation = [800, 999] # Validation range
 fset = ["sum", "mul", "sin", "cos", "exp", "log"]
 
 # Fitness and output
-fitness = "ac_length"       # Fitness function type
+fitness = "mse"             # Fitness function type
+linear_scaling = true       # Fit a + b * prediction using training data (default: false)
 val_metrics = ["mse", "mae"]
 output_type = "progress"    # Output mode: progress, tui, empty
 no_progress = false         # Hide progress bar
