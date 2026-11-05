@@ -11,6 +11,7 @@ mod utils;
 mod logger;
 mod config;
 mod result;
+mod linear;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -92,6 +93,8 @@ struct Args {
     max_depth: Option<usize>,
     #[arg(long, help = "Enable uniform depth node sampling (default: false)")]
     depth_wise_sampling: bool,
+    #[arg(long, help = "Enable linear scaling (default: false)")]
+    linear_scaling: bool,
 }
 
 
@@ -136,16 +139,24 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         init_max_depth: args.init_max_depth.or(config.init_max_depth),
         max_depth: args.max_depth.or(config.max_depth),
         depth_wise_sampling: Some(args.depth_wise_sampling || config.depth_wise_sampling.unwrap_or(false)),
+        linear_scaling: Some(args.linear_scaling || config.linear_scaling.unwrap_or(false)),
     })
 
 }
 
+
+#[derive(Clone, Copy)]
+struct Coefficients {
+    a: f32,
+    b: f32
+}
 
 #[derive(Clone)]
 struct Individual {
     tree: Node,
     fitness: Option<Vec<f32>>,
     ttl: i16,
+    coefficients: Option<Coefficients>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -185,6 +196,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let init_max_depth = final_config.init_max_depth.unwrap_or(Defaults::INIT_MAX_DEPTH);
     let max_depth = final_config.max_depth.unwrap_or(Defaults::MAX_DEPTH);
     let depth_wise_sampling = final_config.depth_wise_sampling.unwrap_or(Defaults::DEPTH_WISE_SAMPLING);
+    let linear_scaling = final_config.linear_scaling.unwrap_or(Defaults::LINEAR_SCALING);
 
     initialize_cache(cache_size)?;
 
@@ -346,6 +358,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Initial max depth:"), v(init_max_depth.to_string())));
         println!("{}", surround!(k("  Max depth:"), v(max_depth.to_string())));
         println!("{}", surround!(k("  Depth wise sampling:"), if depth_wise_sampling { "enabled".green() } else { "disabled".dark_grey() }));
+        println!("{}", surround!(k("  Linear scaling:"), if linear_scaling { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Log step:"), v(generation_logging_step.to_string())));
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
@@ -409,6 +422,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         init_max_depth,
         max_depth,
         depth_wise_sampling,
+        linear_scaling,
     };
 
     let result = evolve(evolution_params, &mut rng);

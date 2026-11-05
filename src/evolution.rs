@@ -1,6 +1,6 @@
 use crate::result::EvolutionResult;
 use std::cmp::min;
-use crate::Individual;
+use crate::{Coefficients, Individual};
 use crate::fitness::FitnessFunction;
 use crate::nodes::vectorized::vectorize_data;
 use crate::nodes::VectorizedEval;
@@ -19,6 +19,7 @@ use crate::logger::CsvMetrics;
 use ndarray::{Array1, ArrayView2};
 use rand::seq::index::sample;
 use crate::config::EvolutionParams;
+use crate::linear::linear_scale;
 use crate::nodes::core::HashMemo;
 
 pub fn evolve(
@@ -73,11 +74,7 @@ pub fn evolve(
             let hash = candidate.calculate_hash();
             if !seen_hashes.contains(&hash) {
                 seen_hashes.insert(hash);
-                tobe.push(Individual {
-                    tree: candidate,
-                    fitness: None,
-                    ttl: params.age_limit,
-                });
+                tobe.push(new_individual(candidate, &params));
             }
         }
 
@@ -89,7 +86,8 @@ pub fn evolve(
             ),
             |(scratch, pool, hash_memo) , ind| {
                 let individual = &ind.tree;
-                let fitness = evaluate_individual(
+                let coefficients = ind.coefficients;
+                let (fitness, coeff) = evaluate_individual(
                     individual,
                     training_data.view(),
                     &target_vec,
@@ -98,9 +96,11 @@ pub fn evolve(
                     scratch,
                     pool,
                     hash_memo,
+                    coefficients,
                 );
 
             ind.fitness = Some(fitness);
+            ind.coefficients = coeff;
             let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
 
             params.notifier.notify(EvolutionEvent::PopulationInitProgress {
@@ -130,13 +130,15 @@ pub fn evolve(
     for generation in 0..params.generations {
         let gen_start = Instant::now();
         let best_fitness = population[0].fitness.clone().expect("No fitness found for best individual");
-        let best_descr = population[0].tree.describe();
+        let best_descr = scaled_tree(population[0].tree.clone(), population[0].coefficients).describe();
         let mut val_results = Vec::new();
         
         for val_metric in params.val_metrics.iter() {
             let mut validation_hash_memo = HashMemo::default();
-            val_results.push(evaluate_individual(
-                &population[0].tree,
+            let tree = &population[0].tree;
+            let coefficients = population[0].coefficients;
+            let (f, _) = evaluate_individual(
+                tree,
                 validation_data.view(),
                 &target_validation_vec,
                 EvaluationContext::Validation,
@@ -144,7 +146,9 @@ pub fn evolve(
                 &mut validation_scratch,
                 &mut validation_pool,
                 &mut validation_hash_memo,
-            ));
+                coefficients,
+            );
+            val_results.push(f);
         }
 
         let mut new_population: Vec<Individual> = Vec::with_capacity(params.population_size*2+1);
@@ -163,40 +167,24 @@ pub fn evolve(
                     if params.simplify {
                         first_offspring = simplify_individual(&first_offspring);
                     }
-                    new_population.push(Individual {
-                        tree: first_offspring,
-                        fitness: None,
-                        ttl: params.age_limit,
-                    });
+                    new_population.push(new_individual(first_offspring, &params));
                 }
                 if is_new(&second_offspring, &mut seen_hashes) {
                     if params.simplify {
                         second_offspring = simplify_individual(&second_offspring);
                     }
-                    new_population.push(Individual {
-                        tree: second_offspring,
-                        fitness: None,
-                        ttl: params.age_limit,
-                    });
+                    new_population.push(new_individual(second_offspring, &params));
                 }
             } else if what < 0.97 {
                 let selected = tournament(&mut rng, params.population_size);
                 let mut individual = population[selected].tree.clone();
                 individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref(), params.max_depth, params.depth_wise_sampling);
                 if is_new(&individual, &mut seen_hashes) {
-                    new_population.push(Individual {
-                        tree: individual,
-                        fitness: None,
-                        ttl: params.age_limit,
-                    });
+                    new_population.push(new_individual(individual, &params));
                 }
             } else {
                 let individual = ramped_half_and_half(&mut rng, params.init_min_depth, params.init_max_depth, &params.variables, params.fset.as_deref());
-                new_population.push(Individual {
-                    tree: individual,
-                    fitness: None,
-                    ttl: params.age_limit,
-                });
+                new_population.push(new_individual(individual, &params));
             }
         }
         
@@ -208,7 +196,8 @@ pub fn evolve(
             ),
             |(scratch, pool, hash_memo), ind| {
             let individual = &ind.tree;
-            let fitness = evaluate_individual(
+            let coefficients = ind.coefficients;
+            let (fitness, coeff) = evaluate_individual(
                 individual,
                 training_data.view(),
                 &target_vec,
@@ -217,8 +206,10 @@ pub fn evolve(
                 scratch,
                 pool,
                 hash_memo,
+                coefficients,
             );
             ind.fitness = Some(fitness);
+            ind.coefficients = coeff;
         });
 
         let cache_ratio = get_cache_hit_ratio();
@@ -280,13 +271,15 @@ pub fn evolve(
         }
     }
 
-    let best_individual = population[0].tree.clone();
+    let mut best_individual = population[0].tree.clone();
     let best_fitness = population[0].fitness.clone().expect("No fitness found for best individual");
+    let best_coefficients = population[0].coefficients;
     let mut best_validation = Vec::new();
 
     for val_metric in params.val_metrics.iter() {
         let mut validation_hash_memo = HashMemo::default();
-        best_validation.push(crate::evolution::evaluate_individual(
+
+        let (f, _ ) = evaluate_individual(
             &best_individual,
             validation_data.view(),
             &target_validation_vec,
@@ -295,10 +288,13 @@ pub fn evolve(
             &mut validation_scratch,
             &mut validation_pool,
             &mut validation_hash_memo,
-        ));
+            best_coefficients
+        );
+        best_validation.push(f);
     }
 
     let final_diversity = calculate_diversity(&population);
+    best_individual = scaled_tree(best_individual, best_coefficients);
     let best_simp = simplify_individual(&best_individual);
     let best_simp_str = best_simp.describe();
 
@@ -451,13 +447,26 @@ fn evaluate_individual(
     out: &mut Array1<f32>,
     pool: &mut Vec<Array1<f32>>,
     hash_memo: &mut HashMemo,
-) -> Vec<f32> {
+    mut coefficients: Option<Coefficients>,
+) -> (Vec<f32>, Option<Coefficients>) {
     let _ = individual.eval_batch_vectorized(data, context, out, pool, hash_memo);
+
+    if let Some(mut c) = coefficients {
+        if context == EvaluationContext::Training{
+            let pred_slice = out
+                .as_slice()
+                .expect("vectorized predictions should be contiguous");
+            let (a, b) = linear_scale(pred_slice, target);
+            c= Coefficients{a, b};
+            coefficients = Some(c);
+        }
+        out.mapv_inplace(|x| x*c.b + c.a);
+    }
+
     let pred_slice = out
         .as_slice()
         .expect("vectorized predictions should be contiguous");
-
-    fitness_fn.evaluate(pred_slice, target, individual)
+    (fitness_fn.evaluate(pred_slice, target, individual), coefficients)
 }
 
 pub fn simplify_individual(node: &Node) -> Node {
@@ -466,4 +475,31 @@ pub fn simplify_individual(node: &Node) -> Node {
         .with_aggressive(false);
 
     simplifier.simplify(node)
+}
+
+fn scaled_tree(tree: Node, coefficients: Option<Coefficients>) -> Node {
+    if let Some(c) = coefficients {
+        return Node::Sum(
+            Box::new(Node::Constant(c.a)),
+            Box::new(Node::Mul(
+                Box::new(Node::Constant(c.b)),
+                Box::new(tree)
+            ))
+        );
+    }
+    tree
+}
+
+fn new_individual(individual: Node, params: &EvolutionParams) -> Individual {
+    let coefficients = if params.linear_scaling {
+        Some(Coefficients{a: 0.0, b: 1.0})
+    } else {
+        None
+    };
+    Individual {
+        tree: individual,
+        fitness: None,
+        ttl: params.age_limit,
+        coefficients,
+    }
 }
