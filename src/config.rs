@@ -24,6 +24,7 @@ impl Defaults {
     pub const MAX_DEPTH: usize = 15;
     pub const DEPTH_WISE_SAMPLING: bool = false;
     pub const LINEAR_SCALING: bool = false;
+    pub const OPTIMIZE_CONSTANTS: bool = false;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -57,6 +58,7 @@ pub struct Config {
     pub max_depth: Option<usize>,
     pub depth_wise_sampling: Option<bool>,
     pub linear_scaling: Option<bool>,
+    pub optimize_constants: Option<bool>,
 }
 
 impl Default for Config {
@@ -91,6 +93,7 @@ impl Default for Config {
             max_depth: Some(Defaults::MAX_DEPTH),
             depth_wise_sampling: None,
             linear_scaling: None,
+            optimize_constants: None,
         }
     }
 }
@@ -117,6 +120,8 @@ pub struct EvolutionParams {
     pub max_depth: usize,
     pub depth_wise_sampling: bool,
     pub linear_scaling: bool,
+    pub optimize_constants: bool,
+    pub seed: u64,
 }
 
 

@@ -12,6 +12,7 @@ mod logger;
 mod config;
 mod result;
 mod linear;
+mod optimization;
 
 use anyhow::{Result, Context};
 use nodes::{Node, NodeType};
@@ -95,6 +96,8 @@ struct Args {
     depth_wise_sampling: bool,
     #[arg(long, help = "Enable linear scaling (default: false)")]
     linear_scaling: bool,
+    #[arg(long, help = "Enable constant optimization (default: false)")]
+    optimize_constants: bool,
 }
 
 
@@ -140,6 +143,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         max_depth: args.max_depth.or(config.max_depth),
         depth_wise_sampling: Some(args.depth_wise_sampling || config.depth_wise_sampling.unwrap_or(false)),
         linear_scaling: Some(args.linear_scaling || config.linear_scaling.unwrap_or(false)),
+        optimize_constants: Some(args.optimize_constants || config.optimize_constants.unwrap_or(false)),
     })
 
 }
@@ -197,6 +201,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let max_depth = final_config.max_depth.unwrap_or(Defaults::MAX_DEPTH);
     let depth_wise_sampling = final_config.depth_wise_sampling.unwrap_or(Defaults::DEPTH_WISE_SAMPLING);
     let linear_scaling = final_config.linear_scaling.unwrap_or(Defaults::LINEAR_SCALING);
+    let optimize_constants = final_config.optimize_constants.unwrap_or(Defaults::OPTIMIZE_CONSTANTS);
 
     initialize_cache(cache_size)?;
 
@@ -362,7 +367,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Log step:"), v(generation_logging_step.to_string())));
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
-
+        println!("{}", surround!(k("  Constant optimization:"), if optimize_constants { "enabled".green() } else { "disabled".dark_grey() }));
+        
         let csv_path = final_config.csv_output.as_ref()
             .map(|p| p.display().to_string().white())
             .unwrap_or_else(|| "none".to_string().dark_grey());
@@ -405,6 +411,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let evolution_params = EvolutionParams {
         generations,
         population_size: pop,
+        seed,
         fset,
         fitness_function,
         val_metrics,
@@ -423,6 +430,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         max_depth,
         depth_wise_sampling,
         linear_scaling,
+        optimize_constants,
     };
 
     let result = evolve(evolution_params, &mut rng);

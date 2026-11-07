@@ -16,11 +16,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
-use ndarray::{Array1, ArrayView2};
+use ndarray::{Array1, Array2, ArrayBase, ArrayView2, Ix1, OwnedRepr};
 use rand::seq::index::sample;
+use rustc_hash::FxHashMap;
 use crate::config::EvolutionParams;
 use crate::linear::linear_scale;
-use crate::nodes::core::HashMemo;
+use crate::nodes::core::{extract_constants, HashMemo, apply_constants};
+use crate::optimization::optimize_constants;
 
 pub fn evolve(
     params: EvolutionParams,
@@ -84,31 +86,16 @@ pub fn evolve(
                 Vec::<Array1<f32>>::new(),
                 HashMemo::default(),
             ),
-            |(scratch, pool, hash_memo) , ind| {
-                let individual = &ind.tree;
-                let coefficients = ind.coefficients;
-                let (fitness, coeff) = evaluate_individual(
-                    individual,
-                    training_data.view(),
-                    &target_vec,
-                    EvaluationContext::Training,
-                    params.fitness_function.as_ref(),
-                    scratch,
-                    pool,
-                    hash_memo,
-                    coefficients,
-                );
+            |(scratch, pool, hash_memo), mut ind| {
+                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind);
+                let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
 
-            ind.fitness = Some(fitness);
-            ind.coefficients = coeff;
-            let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
-
-            params.notifier.notify(EvolutionEvent::PopulationInitProgress {
-                current: current,
-                total: params.population_size,
-            });
-
-        });
+                params.notifier.notify(EvolutionEvent::PopulationInitProgress {
+                    current,
+                    total: params.population_size,
+                });
+            }
+        );
         population.extend(tobe);
     }
 
@@ -194,22 +181,8 @@ pub fn evolve(
                 Vec::<Array1<f32>>::new(),
                 HashMemo::default(),
             ),
-            |(scratch, pool, hash_memo), ind| {
-            let individual = &ind.tree;
-            let coefficients = ind.coefficients;
-            let (fitness, coeff) = evaluate_individual(
-                individual,
-                training_data.view(),
-                &target_vec,
-                EvaluationContext::Training,
-                params.fitness_function.as_ref(),
-                scratch,
-                pool,
-                hash_memo,
-                coefficients,
-            );
-            ind.fitness = Some(fitness);
-            ind.coefficients = coeff;
+            |(scratch, pool, hash_memo), mut ind| {
+                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind);
         });
 
         let cache_ratio = get_cache_hit_ratio();
@@ -437,6 +410,58 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
     true
 }
 
+fn evaluate_train(
+    params: &EvolutionParams,
+    target_vec: &Vec<f32>,
+    training_data: &Array2<f32>,
+    scratch: &mut Array1<f32>,
+    pool: &mut Vec<Array1<f32>>,
+    hash_memo: &mut HashMemo, ind: &mut Individual) {
+
+    if params.optimize_constants {
+        let mut constants = Vec::<f32>::new();
+        extract_constants(&ind.tree, &mut constants);
+        if !constants.is_empty() {
+            let coefficients = ind.coefficients;
+            let objective = |c: &[f32]| {
+                apply_constants(&mut ind.tree, c, &mut 0usize);
+                hash_memo.clear();
+                let (fitness, _) = evaluate_individual(
+                    &ind.tree,
+                    training_data.view(),
+                    target_vec,
+                    EvaluationContext::Training,
+                    params.fitness_function.as_ref(),
+                    scratch,
+                    pool,
+                    hash_memo,
+                    coefficients,
+                );
+                fitness[0]
+            };
+            let mut rng = StdRng::seed_from_u64(params.seed);
+            optimize_constants(&mut rng, &mut constants, objective);
+            apply_constants(&mut ind.tree, &constants, &mut 0usize);
+            hash_memo.clear();
+        }
+    }
+    let individual = &ind.tree;
+    let coefficients = ind.coefficients;
+    let (fitness, coeff) = evaluate_individual(
+        individual,
+        training_data.view(),
+        target_vec,
+        EvaluationContext::Training,
+        params.fitness_function.as_ref(),
+        scratch,
+        pool,
+        hash_memo,
+        coefficients,
+    );
+
+    ind.fitness = Some(fitness);
+    ind.coefficients = coeff;
+}
 
 fn evaluate_individual(
     individual: &Node,
