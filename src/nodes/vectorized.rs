@@ -79,16 +79,7 @@ impl VectorizedEval for Node {
                 let mut rhs = take_temp(pool, out.len());
                 right.eval_batch_vectorized(data, context, &mut rhs, pool, hash_memo);
 
-                Zip::from(&mut *out)
-                    .and(&rhs)
-                    .for_each(|o, &r| {
-                        *o = if r.abs() < f32::EPSILON {
-                            f32::INFINITY
-                        } else {
-                            *o / r
-                        };
-                    });
-
+                *out /= &rhs;
                 give_temp(pool, rhs);
             },
 
@@ -109,16 +100,12 @@ impl VectorizedEval for Node {
 
             Node::Log(node) => {
                 node.eval_batch_vectorized(data, context, out, pool, hash_memo);
-                out.mapv_inplace(|x| {
-                    if x <= 0.0 { f32::NEG_INFINITY } else { x.ln() }
-                });
+                out.mapv_inplace(|x| x.ln());
             },
 
             Node::Sqrt(node) => {
                 node.eval_batch_vectorized(data, context, out, pool, hash_memo);
-                out.mapv_inplace(|x| {
-                    if x < 0.0 { f32::NAN } else { x.sqrt() }
-                });
+                out.mapv_inplace(|x| x.sqrt());
             },
 
             Node::Abs(node) => {
