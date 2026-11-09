@@ -79,15 +79,16 @@ pub fn evolve(
                 tobe.push(new_individual(candidate, &params));
             }
         }
-
-        tobe.par_iter_mut().for_each_init(
+        let seeds: Vec<u64> = (0..tobe.len()).map(|_| rng.random::<u64>()).collect();
+        tobe.par_iter_mut().enumerate().for_each_init(
             || (
                 Array1::<f32>::zeros(training_data.nrows()),
                 Vec::<Array1<f32>>::new(),
                 HashMemo::default(),
             ),
-            |(scratch, pool, hash_memo), mut ind| {
-                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind);
+            |(scratch, pool, hash_memo), (index, mut ind)| {
+                let mut rng_train = StdRng::seed_from_u64(seeds[index]);
+                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind, &mut rng_train);
                 let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
 
                 params.notifier.notify(EvolutionEvent::PopulationInitProgress {
@@ -174,15 +175,17 @@ pub fn evolve(
                 new_population.push(new_individual(individual, &params));
             }
         }
-        
-        new_population.par_iter_mut().for_each_init(
+
+        let seeds: Vec<u64> = (0..new_population.len()).map(|_| rng.random::<u64>()).collect();
+        new_population.par_iter_mut().enumerate().for_each_init(
             || (
                 Array1::<f32>::zeros(training_data.nrows()),
                 Vec::<Array1<f32>>::new(),
                 HashMemo::default(),
             ),
-            |(scratch, pool, hash_memo), mut ind| {
-                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind);
+            |(scratch, pool, hash_memo), (index, mut ind)| {
+                let mut rng_train = StdRng::seed_from_u64(seeds[index]);
+                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind, &mut rng_train);
         });
 
         let cache_ratio = get_cache_hit_ratio();
@@ -416,7 +419,7 @@ fn evaluate_train(
     training_data: &Array2<f32>,
     scratch: &mut Array1<f32>,
     pool: &mut Vec<Array1<f32>>,
-    hash_memo: &mut HashMemo, ind: &mut Individual) {
+    hash_memo: &mut HashMemo, ind: &mut Individual, rng: &mut impl Rng) {
 
     if params.optimize_constants {
         let mut constants = Vec::<f32>::new();
@@ -439,8 +442,7 @@ fn evaluate_train(
                 );
                 fitness[0]
             };
-            let mut rng = StdRng::seed_from_u64(params.seed);
-            optimize_constants(&mut rng, &mut constants, objective);
+            optimize_constants(rng, &mut constants, objective);
             apply_constants(&mut ind.tree, &constants, &mut 0usize);
             hash_memo.clear();
         }
