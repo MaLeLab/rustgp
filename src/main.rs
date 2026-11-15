@@ -98,6 +98,8 @@ struct Args {
     linear_scaling: bool,
     #[arg(long, help = "Enable constant optimization (default: false)")]
     optimize_constants: bool,
+    #[arg(long, help = "Probability of constant optimization (default: 0.14159)")]
+    optimize_probability: Option<f32>,
 }
 
 
@@ -144,6 +146,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         depth_wise_sampling: Some(args.depth_wise_sampling || config.depth_wise_sampling.unwrap_or(false)),
         linear_scaling: Some(args.linear_scaling || config.linear_scaling.unwrap_or(false)),
         optimize_constants: Some(args.optimize_constants || config.optimize_constants.unwrap_or(false)),
+        optimize_probability: args.optimize_probability.or(config.optimize_probability),
     })
 
 }
@@ -202,6 +205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let depth_wise_sampling = final_config.depth_wise_sampling.unwrap_or(Defaults::DEPTH_WISE_SAMPLING);
     let linear_scaling = final_config.linear_scaling.unwrap_or(Defaults::LINEAR_SCALING);
     let optimize_constants = final_config.optimize_constants.unwrap_or(Defaults::OPTIMIZE_CONSTANTS);
+    let optimize_probability = final_config.optimize_probability.unwrap_or(Defaults::OPTIMIZE_PROBABILITY);
 
     initialize_cache(cache_size)?;
 
@@ -368,6 +372,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Simplification:"), if simplify { "enabled".green() } else { "disabled".dark_grey() }));
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
         println!("{}", surround!(k("  Constant optimization:"), if optimize_constants { "enabled".green() } else { "disabled".dark_grey() }));
+        if optimize_constants {
+            println!("{}", surround!(k("  Optimization probability:"), v(optimize_probability.to_string())));
+        }
         
         let csv_path = final_config.csv_output.as_ref()
             .map(|p| p.display().to_string().white())
@@ -431,6 +438,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         depth_wise_sampling,
         linear_scaling,
         optimize_constants,
+        optimize_probability,
     };
 
     let result = evolve(evolution_params, &mut rng);

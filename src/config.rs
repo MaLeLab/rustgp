@@ -25,6 +25,7 @@ impl Defaults {
     pub const DEPTH_WISE_SAMPLING: bool = false;
     pub const LINEAR_SCALING: bool = false;
     pub const OPTIMIZE_CONSTANTS: bool = false;
+    pub const OPTIMIZE_PROBABILITY: f32 = 0.14159;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -59,6 +60,7 @@ pub struct Config {
     pub depth_wise_sampling: Option<bool>,
     pub linear_scaling: Option<bool>,
     pub optimize_constants: Option<bool>,
+    pub optimize_probability: Option<f32>,
 }
 
 impl Default for Config {
@@ -94,6 +96,7 @@ impl Default for Config {
             depth_wise_sampling: None,
             linear_scaling: None,
             optimize_constants: None,
+            optimize_probability: Some(Defaults::OPTIMIZE_PROBABILITY),
         }
     }
 }
@@ -121,6 +124,7 @@ pub struct EvolutionParams {
     pub depth_wise_sampling: bool,
     pub linear_scaling: bool,
     pub optimize_constants: bool,
+    pub optimize_probability: f32,
     pub seed: u64,
 }
 

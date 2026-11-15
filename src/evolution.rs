@@ -16,9 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
-use ndarray::{Array1, Array2, ArrayBase, ArrayView2, Ix1, OwnedRepr};
+use ndarray::{Array1, Array2, ArrayView2};
 use rand::seq::index::sample;
-use rustc_hash::FxHashMap;
 use crate::config::EvolutionParams;
 use crate::linear::linear_scale;
 use crate::nodes::core::{extract_constants, HashMemo, apply_constants};
@@ -419,9 +418,10 @@ fn evaluate_train(
     training_data: &Array2<f32>,
     scratch: &mut Array1<f32>,
     pool: &mut Vec<Array1<f32>>,
-    hash_memo: &mut HashMemo, ind: &mut Individual, rng: &mut impl Rng) {
+    hash_memo: &mut HashMemo, ind: &mut Individual,
+    rng: &mut impl Rng) {
 
-    if params.optimize_constants {
+    let p = if params.optimize_constants && rng.random::<f32>() < params.optimize_probability{
         let mut constants = Vec::<f32>::new();
         extract_constants(&ind.tree, &mut constants);
         if !constants.is_empty() {
@@ -429,7 +429,7 @@ fn evaluate_train(
             let objective = |c: &[f32]| {
                 apply_constants(&mut ind.tree, c, &mut 0usize);
                 hash_memo.clear();
-                let (fitness, _) = evaluate_individual(
+                let (fitness, coeff) = evaluate_individual(
                     &ind.tree,
                     training_data.view(),
                     target_vec,
@@ -440,29 +440,43 @@ fn evaluate_train(
                     hash_memo,
                     coefficients,
                 );
-                fitness[0]
+                (fitness[0], (fitness, coeff))
             };
-            optimize_constants(rng, &mut constants, objective);
+            let (fitness, coeff) = optimize_constants(rng, &mut constants, objective);
             apply_constants(&mut ind.tree, &constants, &mut 0usize);
             hash_memo.clear();
+            Some((fitness, coeff))
+        } else {
+            None
         }
-    }
-    let individual = &ind.tree;
-    let coefficients = ind.coefficients;
-    let (fitness, coeff) = evaluate_individual(
-        individual,
-        training_data.view(),
-        target_vec,
-        EvaluationContext::Training,
-        params.fitness_function.as_ref(),
-        scratch,
-        pool,
-        hash_memo,
-        coefficients,
-    );
+    } else {
+        None
+    };
 
-    ind.fitness = Some(fitness);
-    ind.coefficients = coeff;
+   let (fitness, coeff) = match p {
+       Some((fitness, coeff)) => {
+           (fitness, coeff)
+       },
+       None => {
+           let individual = &ind.tree;
+           let coefficients = ind.coefficients;
+           let (fitness, coeff) = evaluate_individual(
+               individual,
+               training_data.view(),
+               target_vec,
+               EvaluationContext::Training,
+               params.fitness_function.as_ref(),
+               scratch,
+               pool,
+               hash_memo,
+               coefficients,
+           );
+           (fitness, coeff)
+       }
+    };
+   ind.fitness = Some(fitness);
+   ind.coefficients = coeff;
+
 }
 
 fn evaluate_individual(
