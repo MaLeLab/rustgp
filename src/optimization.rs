@@ -14,7 +14,7 @@ pub fn optimize_constants<O>(rng: &mut impl Rng, constants: &mut [f32], mut obje
      */
     const DE_POP_SIZE: usize = 5; // Must be greater than 4
     const DE_TRIALS: usize = 15; // Number of new individuals being generated
-    const OPT_PROBABILITY: f32 = 1.0 / DE_TRIALS as f32;
+    const OPT_PROBABILITY: f32 = 1.0 / DE_TRIALS as f32; // On average doubles the number of fitness evaluations
     let x = rng.random::<f32>();
     if x >= OPT_PROBABILITY {
         return;
@@ -66,5 +66,4 @@ pub fn optimize_constants<O>(rng: &mut impl Rng, constants: &mut [f32], mut obje
             constants.copy_from_slice(ind);
         }
     }
-    //println!("initial fitness: {}\tfinal fitness: {}\tdiff: {}", initial_fit, best_fit, best_fit-initial_fit);
 }
