@@ -11,6 +11,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Optional linear scaling of model predictions during fitness evaluation
 - Parallel execution using Rayon
 - Configurable evolution parameters
+- Optional constant optimization using Differential Evolution (DE)
 - Variable handling with custom naming
 - Multi-threading support
 - Progress tracking with visual indicators
@@ -168,6 +169,8 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--max-depth` | | Maximum acceptable depth             | 15            |
 | `--depth-wise-sampling` | | During variation operations, first a random depth is sampled and then a random node in that depth is sampled, if disabled, a random node is sampled directly (deeper level nodes are more likely to be sampled in full trees)             | false            |
 | `--linear-scaling` | | Fit an affine transformation `a + b × prediction` on training data before evaluating fitness | false |
+| `--optimize-constants` | | Optimize constants in individuals with Differential Evolution (DE) | false |
+| `--optimize-probability` | | Probability of selecting an individual for constant optimization when enabled | 0.14159 |
 
 Note on `--range` / `--validation`: both bounds are **inclusive** and `end` must be
 strictly less than the number of data rows, so a 1000-row dataset accepts at most
@@ -490,6 +493,8 @@ fset = ["sum", "mul", "sin", "cos", "exp", "log"]
 # Fitness and output
 fitness = "mse"             # Fitness function type
 linear_scaling = true       # Fit a + b * prediction using training data (default: false)
+optimize_constants = true   # Optimize individual constants with Differential Evolution (default: false)
+optimize_probability = 0.14159 # Probability of selecting an individual for optimization
 val_metrics = ["mse", "mae"]
 output_type = "progress"    # Output mode: progress, tui, empty
 no_progress = false         # Hide progress bar
@@ -630,6 +635,30 @@ The following areas are particularly suitable for external contributions:
 - ⚠️ **Cross-platform Testing** - More extensive testing on Windows
 
 ---
+
+### Constant Optimization with Differential Evolution
+
+Enable Differential Evolution (DE) to optimize constants in eligible individuals
+with `--optimize-constants`. The `--optimize-probability` option controls the
+probability of selecting an individual for this optimization; its default is
+`0.14159`. Individuals without constants do not run DE.
+
+```bash
+cargo run --release -- \
+  --dataset data/regression.csv \
+  --variables 0,1,2 \
+  --target 3 \
+  --header \
+  --optimize-constants \
+  --optimize-probability 0.2
+```
+
+Each DE optimization performs 5 initial evaluations and 15 trial evaluations,
+up to 20 evaluations instead of one ordinary evaluation. If a fraction `p` of
+the evaluated individuals is selected and all are eligible, the approximate
+evaluation count scales by `1 + 19p` (for example, about `4.8×` at probability
+`0.2`). This is an estimate of evaluation work, not a guaranteed wall-clock
+runtime multiplier; actual cost depends on the individuals and dataset.
 
 
 ## License
