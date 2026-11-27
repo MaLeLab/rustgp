@@ -29,7 +29,7 @@ use evolution::evolve;
 use nodes::initialize_cache;
 use ui::*;
 use logger::CsvLogger;
-use crate::config::{Config, Defaults, EvolutionParams};
+use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
 use crate::utils::{b, k, v};
 
 #[derive(Parser)]
@@ -100,6 +100,16 @@ struct Args {
     optimize_constants: bool,
     #[arg(long, help = "Probability of constant optimization (default: 0.14159)")]
     optimize_probability: Option<f32>,
+    #[arg(long, help = "Population size for DE constant optimization (default: 5, must be greater than 4)")]
+    de_pop_size: Option<usize>,
+    #[arg(long, help = "Number of new individuals for DE constant optimization (default: 15)")]
+    de_trials: Option<usize>,
+    #[arg(long, help = "Perturbation factor for DE constant optimization (default: 0.8)")]
+    de_perturbation: Option<f32>,
+    #[arg(long, help = "Differential weight for DE constant optimization (default: 0.8)")]
+    de_f: Option<f32>,
+    #[arg(long, help = "Cross probability for DE constant optimization (default: 0.5)")]
+    de_cross_prob: Option<f32>,
 }
 
 
@@ -147,6 +157,11 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         linear_scaling: Some(args.linear_scaling || config.linear_scaling.unwrap_or(false)),
         optimize_constants: Some(args.optimize_constants || config.optimize_constants.unwrap_or(false)),
         optimize_probability: args.optimize_probability.or(config.optimize_probability),
+        de_pop_size: args.de_pop_size.or(Some(Defaults::DE_POP_SIZE)),
+        de_trials: args.de_trials.or(Some(Defaults::DE_TRIALS)),
+        de_perturbation: args.de_perturbation.or(Some(Defaults::DE_PERTURBATION)),
+        de_f: args.de_f.or(Some(Defaults::DE_F)),
+        de_cross_prob: args.de_cross_prob.or(Some(Defaults::DE_CROSS_PROB)),
     })
 
 }
@@ -206,6 +221,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let linear_scaling = final_config.linear_scaling.unwrap_or(Defaults::LINEAR_SCALING);
     let optimize_constants = final_config.optimize_constants.unwrap_or(Defaults::OPTIMIZE_CONSTANTS);
     let optimize_probability = final_config.optimize_probability.unwrap_or(Defaults::OPTIMIZE_PROBABILITY);
+    let de_pop_size = final_config.de_pop_size.unwrap_or(Defaults::DE_POP_SIZE);
+    let de_trials = final_config.de_trials.unwrap_or(Defaults::DE_TRIALS);
+    let de_perturbation = final_config.de_perturbation.unwrap_or(Defaults::DE_PERTURBATION);
+    let de_f = final_config.de_f.unwrap_or(Defaults::DE_F);
+    let de_cross_prob = final_config.de_cross_prob.unwrap_or(Defaults::DE_CROSS_PROB);
 
     initialize_cache(cache_size)?;
 
@@ -281,6 +301,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let target_index = variables.len();
     let simplify = final_config.simplify.unwrap_or(false);
+    let de_config = DifferentialEvolutionConfig {
+        pop_size: de_pop_size,
+        trials: de_trials,
+        perturbation: de_perturbation,
+        f: de_f,
+        cross_prob: de_cross_prob,
+    };
 
     let mut metrics:Vec<String> = Vec::new();
     let result_path = final_config.result;
@@ -373,7 +400,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", surround!(k("  Age limit:"), if age_limit > 0 { age_limit.to_string().white() } else { "none".to_string().dark_grey() }));
         println!("{}", surround!(k("  Constant optimization:"), if optimize_constants { "enabled".green() } else { "disabled".dark_grey() }));
         if optimize_constants {
-            println!("{}", surround!(k("  Optimization probability:"), v(optimize_probability.to_string())));
+            println!("{}", surround!(k("    Optimization probability:"), v(optimize_probability.to_string())));
+            println!("{}", surround!(k("    DE population size:"), v(de_pop_size.to_string())));
+            println!("{}", surround!(k("    DE trials:"), v(de_trials.to_string())));
+            println!("{}", surround!(k("    DE initial perturbation:"), v(de_perturbation.to_string())));
+            println!("{}", surround!(k("    DE crossover probability:"), v(de_cross_prob.to_string())));
         }
         
         let csv_path = final_config.csv_output.as_ref()
@@ -439,6 +470,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         linear_scaling,
         optimize_constants,
         optimize_probability,
+        de_config,
     };
 
     let result = evolve(evolution_params, &mut rng);
