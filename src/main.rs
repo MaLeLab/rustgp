@@ -32,6 +32,16 @@ use logger::CsvLogger;
 use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
 use crate::utils::{b, k, v};
 
+fn parse_de_pop_size(s: &str) -> Result<usize, String> {
+    let value = s.parse::<usize>().map_err(|e| e.to_string())?;
+
+    if value < 5 {
+        return Err("Population size must be greater than 4".into());
+    }
+
+    Ok(value)
+}
+
 #[derive(Parser)]
 #[command(name = "genetic_programming")]
 #[command(about = "Genetic Programming for Symbolic Regression")]
@@ -100,7 +110,7 @@ struct Args {
     optimize_constants: bool,
     #[arg(long, help = "Probability of constant optimization (default: 0.14159)")]
     optimize_probability: Option<f32>,
-    #[arg(long, help = "Population size for DE constant optimization (default: 5, must be greater than 4)")]
+    #[arg(long, value_parser = parse_de_pop_size, help = "Population size for DE constant optimization (default: 5, must be greater than 4)")]
     de_pop_size: Option<usize>,
     #[arg(long, help = "Number of new individuals for DE constant optimization (default: 15)")]
     de_trials: Option<usize>,
