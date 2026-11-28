@@ -167,11 +167,11 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         linear_scaling: Some(args.linear_scaling || config.linear_scaling.unwrap_or(false)),
         optimize_constants: Some(args.optimize_constants || config.optimize_constants.unwrap_or(false)),
         optimize_probability: args.optimize_probability.or(config.optimize_probability),
-        de_pop_size: args.de_pop_size.or(Some(Defaults::DE_POP_SIZE)),
-        de_trials: args.de_trials.or(Some(Defaults::DE_TRIALS)),
-        de_perturbation: args.de_perturbation.or(Some(Defaults::DE_PERTURBATION)),
-        de_f: args.de_f.or(Some(Defaults::DE_F)),
-        de_cross_prob: args.de_cross_prob.or(Some(Defaults::DE_CROSS_PROB)),
+        de_pop_size: args.de_pop_size.or(config.de_pop_size),
+        de_trials: args.de_trials.or(config.de_trials),
+        de_perturbation: args.de_perturbation.or(config.de_perturbation),
+        de_f: args.de_f.or(config.de_f),
+        de_cross_prob: args.de_cross_prob.or(config.de_cross_prob),
     })
 
 }
