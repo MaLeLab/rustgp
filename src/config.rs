@@ -24,6 +24,13 @@ impl Defaults {
     pub const MAX_DEPTH: usize = 15;
     pub const DEPTH_WISE_SAMPLING: bool = false;
     pub const LINEAR_SCALING: bool = false;
+    pub const OPTIMIZE_CONSTANTS: bool = false;
+    pub const OPTIMIZE_PROBABILITY: f32 = 0.14159;
+    pub const DE_POP_SIZE: usize = 5; // Must be greater than 4
+    pub const DE_TRIALS: usize = 15; // Number of new individuals being generated
+    pub const DE_PERTURBATION: f32 = 0.8; // How big should be the initial perturbation to seed the population
+    pub const DE_F: f32 = 0.8; // Differential weight
+    pub const DE_CROSS_PROB: f32 = 0.5;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -57,6 +64,13 @@ pub struct Config {
     pub max_depth: Option<usize>,
     pub depth_wise_sampling: Option<bool>,
     pub linear_scaling: Option<bool>,
+    pub optimize_constants: Option<bool>,
+    pub optimize_probability: Option<f32>,
+    pub de_pop_size: Option<usize>,
+    pub de_trials: Option<usize>,
+    pub de_perturbation: Option<f32>,
+    pub de_f: Option<f32>,
+    pub de_cross_prob: Option<f32>,
 }
 
 impl Default for Config {
@@ -91,6 +105,13 @@ impl Default for Config {
             max_depth: Some(Defaults::MAX_DEPTH),
             depth_wise_sampling: None,
             linear_scaling: None,
+            optimize_constants: None,
+            optimize_probability: Some(Defaults::OPTIMIZE_PROBABILITY),
+            de_pop_size: Some(Defaults::DE_POP_SIZE),
+            de_trials: Some(Defaults::DE_TRIALS),
+            de_perturbation: Some(Defaults::DE_PERTURBATION),
+            de_f: Some(Defaults::DE_F),
+            de_cross_prob: Some(Defaults::DE_CROSS_PROB),
         }
     }
 }
@@ -117,7 +138,18 @@ pub struct EvolutionParams {
     pub max_depth: usize,
     pub depth_wise_sampling: bool,
     pub linear_scaling: bool,
+    pub optimize_constants: bool,
+    pub optimize_probability: f32,
+    pub seed: u64,
+    pub de_config: DifferentialEvolutionConfig,
 }
 
+pub struct DifferentialEvolutionConfig {
+    pub pop_size: usize,
+    pub trials: usize,
+    pub perturbation: f32,
+    pub f: f32,
+    pub cross_prob: f32,
+}
 
 

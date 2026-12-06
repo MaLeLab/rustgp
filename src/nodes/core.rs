@@ -373,3 +373,64 @@ pub fn dominates(first_objectives: &[f32], second_objectives: &[f32]) -> bool {
     }
     is_dominating
 }
+
+pub fn extract_constants(node: &Node, constants: &mut Vec<f32>) {
+    match node {
+        Node::Constant(value) => constants.push(*value),
+        Node::Variable(_, _) => return,
+        Node::Sum(left, right)
+        | Node::Sub(left, right)
+        | Node::Mul(left, right)
+        | Node::Div(left, right)
+        | Node::Min(left, right)
+        | Node::Max(left, right)
+        | Node::Pow(left, right)=> {
+            extract_constants(left, constants);
+            extract_constants(right, constants);
+        },
+        Node::Cos(child)
+        | Node::Sin(child)
+        | Node::Exp(child)
+        | Node::Log(child)
+        | Node::Sqrt(child)
+        | Node::Abs(child)
+        | Node::ReLU(child)
+        | Node::Tanh(child)
+        | Node::Sigmoid(child)
+        | Node::Square(child)
+        | Node::Cube(child)=> extract_constants(child, constants),
+    }
+}
+
+pub fn apply_constants(node: &mut Node, constants: &[f32], pos: &mut usize) {
+    match node {
+        Node::Constant(value) => {
+            let c = constants[*pos];
+            *pos+=1;
+            *value = c;
+
+        }
+        Node::Variable(_, _) => return,
+        Node::Sum(left, right)
+        | Node::Sub(left, right)
+        | Node::Mul(left, right)
+        | Node::Div(left, right)
+        | Node::Min(left, right)
+        | Node::Max(left, right)
+        | Node::Pow(left, right)=> {
+            apply_constants(left, constants, pos);
+            apply_constants(right, constants, pos);
+        },
+        Node::Cos(child)
+        | Node::Sin(child)
+        | Node::Exp(child)
+        | Node::Log(child)
+        | Node::Sqrt(child)
+        | Node::Abs(child)
+        | Node::ReLU(child)
+        | Node::Tanh(child)
+        | Node::Sigmoid(child)
+        | Node::Square(child)
+        | Node::Cube(child)=> apply_constants(child, constants, pos),
+    }
+}
