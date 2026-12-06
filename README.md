@@ -626,7 +626,6 @@ exactly pinned versions.
 ### 📋 Planned Features
 
 #### 🎯 High Priority
-- ❌ **Parallelization Improvement** - Overcome rayon limits on higher number of CPUs
 - ❌ **Array Tree** - Represents the tree as an array to exploit locality in memory
 - ❌ **Custom Fitness Functions** - Ability to define custom fitness functions
 - ❌ **Early Stopping** - Automatic termination based on convergence criteria
@@ -642,13 +641,12 @@ exactly pinned versions.
 - ❌ **Constraint Handling** - Support for solution constraints
 - ❌ **Multi-objective Sparsity** - Sparsity instead of Lexicographic sorting
 - ❌ **Batching with Fixed Batch Size** - For working with a large dataset that does not fit in memory
-- ❌ **SIMD** Explicit SIMD instructions for complex operations (i.e. sine, cosine, ...)
+- ❌ **Add SIMD nodes** Explicit SIMD instructions for complex operations (i.e. sine, cosine, ...)
 
 #### 📊 Analysis and Visualization
 - ❌ **Population Analytics** - In-depth population analysis
 
 #### 🛠️ Usability and Integration
-- ❌ **Configuration Files** - YAML/JSON configuration file support
 - ❌ **REST API** - REST API for web service integration
 
 #### 🎨 Alternative Interfaces
@@ -665,6 +663,7 @@ The following areas are particularly suitable for external contributions:
 ### 🐛 Known Issues and Limitations
 - ⚠️ **Memory Usage** - Investigate potential memory issues with saving information in very long runs
 - ⚠️ **Cross-platform Testing** - More extensive testing on Windows
+- ⚠️ **SIMD Portability** - Add SIMD portability not implemented by `wide` crate
 
 ---
 
