@@ -442,7 +442,7 @@ fn evaluate_train(
                 );
                 (fitness[0], (fitness, coeff))
             };
-            let (fitness, coeff) = optimize_constants(rng, &mut constants, objective);
+            let (fitness, coeff) = optimize_constants(rng, &mut constants, objective, &params.de_config);
             apply_constants(&mut ind.tree, &constants, &mut 0usize);
             hash_memo.clear();
             Some((fitness, coeff))
