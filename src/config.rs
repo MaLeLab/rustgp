@@ -124,10 +124,7 @@ pub struct EvolutionParams {
     pub fset: Option<Vec<NodeType>>,
     pub fitness_function: Arc<dyn FitnessFunction>,
     pub val_metrics: Vec<Arc<dyn FitnessFunction>>,
-    pub training: Vec<Vec<f32>>,
-    pub validation: Vec<Vec<f32>>,
     pub variables: Variables,
-    pub target_index: usize,
     pub notifier: EvolutionNotifier,
     pub csv_logger: Option<Arc<Mutex<CsvLogger>>>,
     pub simplify: bool,
@@ -152,7 +149,7 @@ pub struct DifferentialEvolutionConfig {
 }
 
 impl EvolutionParams {
-    pub fn validate(self: EvolutionParams) -> Result<EvolutionParams, Box<dyn std::error::Error>> {
+    pub fn validate(self) -> Result<EvolutionParams, Box<dyn std::error::Error + Send + Sync>> {
         if self.population_size == 0 ||
             self.generation_logging_step == 0 ||
             self.generations == 0 {

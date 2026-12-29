@@ -25,7 +25,6 @@ pub struct CsvLogger {
 
 impl CsvLogger {
     pub fn new(file_path: PathBuf, metrics_to_save: Vec<String>) -> Result<Self, Box<dyn std::error::Error>> {
-        // Crea il file se non esistente
         OpenOptions::new()
             .create(true)
             .write(true)
@@ -38,7 +37,6 @@ impl CsvLogger {
             header_written: false,
         };
 
-        // Scrivi l'header
         logger.write_header()?;
         
         Ok(logger)
@@ -64,7 +62,7 @@ impl CsvLogger {
                 "best_individual" => header.push("best_individual".to_string()),
                 "population_size" => header.push("population_size".to_string()),
                 "generation" => header.push("generation".to_string()),
-                _ => {} // Ignora metriche non riconosciute
+                _ => {}
             }
         }
 
@@ -73,7 +71,7 @@ impl CsvLogger {
         Ok(())
     }
 
-    pub fn log_generation(&mut self, generation: usize, metrics: &CsvMetrics) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn log_generation(&mut self, generation: usize, metrics: &CsvMetrics) -> std::io::Result<()> {
         let mut file = OpenOptions::new()
             .create(true)
             .write(true)

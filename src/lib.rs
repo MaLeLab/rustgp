@@ -11,41 +11,209 @@ mod result;
 mod linear;
 mod optimization;
 
-use anyhow::Context;
-use ndarray::Array1;
+use std::sync::Arc;
+use ndarray::{Array1, Array2};
 use rand::prelude::StdRng;
 use rand::SeedableRng;
-use crate::config::{Defaults, EvolutionParams};
+use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
+use crate::dataset::{detect_separator, read_data_file};
+use crate::logger::CsvLogger;
+use crate::operations::Variables;
+use crate::ui::EvolutionNotifier;
 use crate::evolution::evolve;
-use crate::nodes::{EvalCache, EvaluationContext, Node, VectorizedEval};
+use crate::fitness::{AbsCorrFitness, AbsCorrLengthFitness, FitnessFunction, MAEFitness, MAELengthFitness, MSEFitness, MSELengthFitness, MSENodesFitness, RSquaredFitness, RSquaredLengthDepthFitness};
+use crate::nodes::{EvalCache, EvaluationContext, Node, NodeType, VectorizedEval};
 use crate::nodes::core::HashMemo;
 use crate::nodes::vectorized::vectorize_data;
 pub use crate::result::EvolutionResult;
 
-pub fn init_threads(cores: Option<usize>) -> Result<usize, Box<dyn std::error::Error>> {
-    let available_cores = num_cpus::get();
-    let cores_to_use = match cores {
-        Some(requested) => requested.min(available_cores),
-        None => available_cores,
-    };
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(cores_to_use)
-        .build_global()
-        .context("Error in thread pool configuration")?;
-    Ok(cores_to_use)
+
+pub struct FitInfo<'a> {
+    pub params: &'a EvolutionParams,
+    pub separator: char,
+    pub dataset_summary: &'a str,
+    pub range: &'a [usize],
+    pub validation: &'a [usize],
+    pub metrics: &'a [String],
+    pub cores: usize,
+    pub seed: u64,
+    pub cache_size: usize,
 }
 
-pub fn fit(params: EvolutionParams, seed: Option<u64>, cache_size: Option<usize>) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
-    let seed = seed.unwrap_or_else(|| {
-        let random_seed = Defaults::SEED;
-        random_seed
-    });
+pub fn fit(
+    final_config: Config,
+    observers: Option<&mut dyn FnMut(FitInfo<'_>) -> Result<EvolutionNotifier, Box<dyn std::error::Error>>>,
+) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
 
+    let dataset = final_config.dataset.as_ref()
+        .ok_or_else(|| anyhow::anyhow!("Dataset path is required (specify with --dataset or in config file)"))?;
+
+    let variables = final_config.variables.as_ref()
+        .ok_or_else(|| anyhow::anyhow!("Variables must be specified (use --variables or specify in config file)"))?;
+
+    if variables.is_empty() {
+        return Err(Box::from(anyhow::anyhow!("You must specify at least one variable column")));
+    }
+
+    let target = final_config.target
+        .ok_or_else(|| anyhow::anyhow!("Target column is required (specify with --target or in config file)"))?;
+
+    let header = final_config.header.unwrap_or(Defaults::HEADER);
+    let separator = final_config.separator.unwrap_or_else(|| detect_separator(dataset));
+    let (data, names, summary) = read_data_file(dataset, separator, header, variables, target)?;
+    if data.is_empty() {
+        return Err("Dataset is empty".into());
+    }
+    let all = [0, data.len() - 1];
+    let range = final_config.range.as_deref().unwrap_or(&all);
+    let validation = final_config.validation.as_deref().unwrap_or(&all);
+    let rows = |bounds: &[usize]| match bounds {
+        [start, end] if start <= end => data.get(*start..=*end),
+        _ => None,
+    };
+    let (x, y) = process_data(rows(range).ok_or("Invalid value range")?, variables.len())?;
+    let (vx, vy) = process_data(rows(validation).ok_or("Invalid validation range")?, variables.len())?;
+    let vars = Variables { indices: (0..variables.len()).collect(), names };
+    run_fit(&x, &y, (&vx, &vy), vars, &final_config, final_config.csv_output.as_ref(), |params, metrics, cores, seed, cache_size| {
+        match observers {
+            Some(make) => make(FitInfo {
+                params, separator, dataset_summary: &summary, range, validation,
+                metrics, cores, seed, cache_size,
+            }),
+            None => Ok(EvolutionNotifier::new()),
+        }
+    })
+}
+
+/// In-memory training ignores `csv_output` and `csv_metrics`.
+pub fn fit_data(
+    x: &[Vec<f32>], y: &[f32],
+    eval: Option<(&[Vec<f32>], &[f32])>,
+    feature_names: Option<Vec<String>>,
+    config: &Config,
+    notifier: EvolutionNotifier,
+) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
+    let width = x.first().map_or(0, Vec::len);
+    if width == 0 || feature_names.as_ref().is_some_and(|names| names.len() != width) {
+        return Err("Expected at least one feature and one name per named column".into());
+    }
+    let prepare = |rows: &[Vec<f32>], targets: &[f32]| -> Result<_, Box<dyn std::error::Error>> {
+        if rows.is_empty() || rows.len() != targets.len() || rows.iter().any(|r| r.len() != width) {
+            return Err("Invalid feature or target dimensions".into());
+        }
+        Ok(vectorize_data(rows)?)
+    };
+    let x = prepare(x, y)?;
+    let validation = eval.map(|(vx, vy)| prepare(vx, vy)).transpose()?;
+    let eval = (validation.as_ref().unwrap_or(&x), eval.map_or(y, |(_, vy)| vy));
+    let vars = Variables { indices: (0..width).collect(), names: feature_names };
+    run_fit(&x, y, eval, vars, config, None, |_, _, _, _, _| Ok(notifier))
+}
+
+fn run_fit(
+    x: &Array2<f32>, y: &[f32],
+    (vx, vy): (&Array2<f32>, &[f32]),
+    variables_obj: Variables,
+    final_config: &Config,
+    csv_output: Option<&std::path::PathBuf>,
+    make_notifier: impl FnOnce(&EvolutionParams, &[String], usize, u64, usize) -> Result<EvolutionNotifier, Box<dyn std::error::Error>>,
+) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
+    let pop = final_config.pop.unwrap_or(Defaults::POP);
+    let generations = final_config.generations.unwrap_or(Defaults::GENERATIONS);
+    let generation_logging_step = final_config.generation_logging_step.unwrap_or(Defaults::GENERATION_LOGGING_STEP);
+    let cache_size = final_config.cache_size.unwrap_or(Defaults::CACHE_SIZE);
+    let age_limit = final_config.age_limit.unwrap_or(Defaults::AGE);
+    let init_min_depth = final_config.init_min_depth.unwrap_or(Defaults::INIT_MIN_DEPTH);
+    let init_max_depth = final_config.init_max_depth.unwrap_or(Defaults::INIT_MAX_DEPTH);
+    let max_depth = final_config.max_depth.unwrap_or(Defaults::MAX_DEPTH);
+    let depth_wise_sampling = final_config.depth_wise_sampling.unwrap_or(Defaults::DEPTH_WISE_SAMPLING);
+    let linear_scaling = final_config.linear_scaling.unwrap_or(Defaults::LINEAR_SCALING);
+    let optimize_constants = final_config.optimize_constants.unwrap_or(Defaults::OPTIMIZE_CONSTANTS);
+    let optimize_probability = final_config.optimize_probability.unwrap_or(Defaults::OPTIMIZE_PROBABILITY);
+    let de_pop_size = final_config.de_pop_size.unwrap_or(Defaults::DE_POP_SIZE);
+    let de_trials = final_config.de_trials.unwrap_or(Defaults::DE_TRIALS);
+    let de_perturbation = final_config.de_perturbation.unwrap_or(Defaults::DE_PERTURBATION);
+    let de_f = final_config.de_f.unwrap_or(Defaults::DE_F);
+    let de_cross_prob = final_config.de_cross_prob.unwrap_or(Defaults::DE_CROSS_PROB);
+
+    let fset = final_config.fset.as_ref().map(|set| parse_function_set(set)).transpose()?;
+
+    let fitness_function = create_fitness_function(final_config.fitness.as_ref())?;
+    let default_metrics_strings = vec!["mse".to_string()];
+    let val_metrics_strings = final_config.val_metrics.as_ref().unwrap_or(&default_metrics_strings);
+    let mut val_metrics: Vec<Arc<dyn FitnessFunction>> = Vec::with_capacity(val_metrics_strings.len());
+    for metric_name in val_metrics_strings {
+        let metric_function = create_fitness_function(Some(metric_name))?;
+        val_metrics.push(metric_function);
+    }
+
+    let available_cores = num_cpus::get();
+    let cores_to_use = final_config.cores.unwrap_or(available_cores).clamp(1, available_cores);
+    let seed = final_config.seed.unwrap_or(Defaults::SEED);
+    let simplify = final_config.simplify.unwrap_or(false);
+    let de_config = DifferentialEvolutionConfig {
+        pop_size: de_pop_size,
+        trials: de_trials,
+        perturbation: de_perturbation,
+        f: de_f,
+        cross_prob: de_cross_prob,
+    };
+
+    let mut metrics:Vec<String> = Vec::new();
+    let csv_logger = if let Some(csv_path) = csv_output {
+        let metrics_to_save = if let Some(ref metrics) = final_config.csv_metrics {
+            CsvLogger::validate_metrics(metrics)?
+        } else {
+            vec![
+                "best_fitness".to_string(),
+                "diversity".to_string(),
+                "training_fitness".to_string(),
+                "validation_fitness".to_string(),
+                "generation_time".to_string(),
+                "cache_hit_ratio".to_string(),
+                "best_individual".to_string(),
+            ]
+        };
+
+        metrics = metrics_to_save.clone();
+        Some(Arc::new(std::sync::Mutex::new(CsvLogger::new(csv_path.clone(), metrics_to_save)?)))
+    } else {
+        None
+    };
+
+    let mut evolution_params = EvolutionParams {
+        generations,
+        population_size: pop,
+        fset,
+        fitness_function,
+        val_metrics,
+        variables: variables_obj,
+        notifier: EvolutionNotifier::new(),
+        csv_logger,
+        simplify,
+        age_limit,
+        generation_logging_step,
+        init_min_depth,
+        init_max_depth,
+        max_depth,
+        depth_wise_sampling,
+        linear_scaling,
+        optimize_constants,
+        optimize_probability,
+        de_config,
+    };
+
+    evolution_params.notifier = make_notifier(&evolution_params, &metrics, cores_to_use, seed, cache_size)?;
     let mut rng = StdRng::seed_from_u64(seed);
-    let result = evolve(params, &mut rng, cache_size.unwrap_or(Defaults::CACHE_SIZE))?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(cores_to_use).build()?;
+    let result = pool.install(|| {
+        evolve(x, y, vx, vy, evolution_params, &mut rng, cache_size)
+    }).map_err(|err| err as Box<dyn std::error::Error>)?;
+
     Ok(result)
 }
 
+/// Supply only features in training order (`Config::variables` for CSV, not file order).
 pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
     if x.is_empty() {
         return Ok(Vec::new());
@@ -59,6 +227,81 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
     Ok(out.to_vec())
 }
 
+fn process_data(data: &[Vec<f32>], target_index: usize) -> Result<(Array2<f32>, Vec<f32>), Box<dyn std::error::Error>> {
+    if data.iter().any(|row| row.len() != target_index + 1) {
+        return Err("Expected feature columns followed by the target".into());
+    }
+    let features = Array2::from_shape_fn((data.len(), target_index), |(i, j)| data[i][j]);
+    let target = data
+        .iter()
+        .map(|row| row[target_index])
+        .collect::<Vec<f32>>();
+    Ok((features, target))
+}
+
+fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn std::error::Error>> {
+    let mut function_set = Vec::new();
+
+    for func_name in fset_strings {
+        let node_type = match func_name.to_lowercase().as_str() {
+            "sum" | "add" | "+" => NodeType::Sum,
+            "sub" | "subtract" | "-" => NodeType::Sub,
+            "mul" | "multiply" | "*" => NodeType::Mul,
+            "div" | "divide" | "/" => NodeType::Div,
+            "pow" | "power" | "^" => NodeType::Pow,
+            "min" => NodeType::Min,
+            "max" => NodeType::Max,
+            "cos" | "cosine" => NodeType::Cos,
+            "sin" | "sine" => NodeType::Sin,
+            "exp" | "exponential" => NodeType::Exp,
+            "log" | "logarithm" => NodeType::Log,
+            "sqrt" | "square_root" => NodeType::Sqrt,
+            "abs" | "absolute" => NodeType::Abs,
+            "relu" => NodeType::ReLU,
+            "tanh" => NodeType::Tanh,
+            "sigmoid" => NodeType::Sigmoid,
+            "square" => NodeType::Square,
+            "cube" => NodeType::Cube,
+            _ => return Err(Box::from(anyhow::anyhow!("Unrecognized function: {}", func_name))),
+        };
+
+        if !function_set.contains(&node_type) {
+            function_set.push(node_type);
+        }
+    }
+
+    if function_set.is_empty() {
+        return Err(Box::from(anyhow::anyhow!("Function set cannot be empty")));
+    }
+
+    Ok(function_set)
+}
+
+const FITNESS_NAMES: &[&str] = &[
+    "default", "mse", "mae", "rsquared", "r2", "mse_length", "mse_depth",
+    "mae_length", "r2_length_depth", "ac", "ac_length",
+];
+
+fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn FitnessFunction>, Box<dyn std::error::Error>> {
+    let fitness_function: Arc<dyn FitnessFunction> = match fitness_type.map(|s| s.to_lowercase()).as_deref() {
+        None | Some("default") | Some("mse_depth") => Arc::new(MSENodesFitness),
+        Some("mae") => Arc::new(MAEFitness),
+        Some("mse") => Arc::new(MSEFitness),
+        Some("rsquared") | Some("r2") => Arc::new(RSquaredFitness),
+        Some("mse_length") => Arc::new(MSELengthFitness),
+        Some("mae_length") => Arc::new(MAELengthFitness),
+        Some("r2_length_depth") => Arc::new(RSquaredLengthDepthFitness),
+        Some("ac") => Arc::new(AbsCorrFitness),
+        Some("ac_length") => Arc::new(AbsCorrLengthFitness),
+        Some(other) => return Err(Box::from(anyhow::anyhow!(
+            "Unrecognized fitness function: {}. Valid values for --fitness and --val-metrics: {}",
+            other,
+            FITNESS_NAMES.join(", ")
+        ))),
+    };
+
+    Ok(fitness_function)
+}
 
 #[cfg(test)] mod tests {
     use std::sync::Arc;
@@ -67,8 +310,15 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
     use crate::fitness::{FitnessFunction, MSEFitness};
     use crate::operations::Variables;
     use crate::ui::EvolutionNotifier;
-    use crate::{fit, predict};
-    
+    use crate::{predict, process_data, evolve, EvolutionResult, StdRng, SeedableRng};
+
+    fn run(data: &[Vec<f32>], params: EvolutionParams, seed: u64) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
+        let (x, y) = process_data(data, data[0].len() - 1)?;
+        let mut rng = StdRng::seed_from_u64(seed);
+        evolve(&x, &y, &x, &y, params, &mut rng, Defaults::CACHE_SIZE)
+            .map_err(|err| err as Box<dyn std::error::Error>)
+    }
+
     fn dataset(n: usize, offset: f32) -> Vec<Vec<f32>> {
         (0..n)
             .map(|i| {
@@ -78,7 +328,7 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
             })
             .collect()
     }
-    
+
     fn features(data: &[Vec<f32>]) -> Vec<Vec<f32>> {
         data.iter().map(|r| r[..r.len() - 1].to_vec()).collect()
     }
@@ -91,18 +341,14 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
         pred.iter().zip(target).map(|(p, t)| (p - t).powi(2)).sum::<f32>() / pred.len() as f32
     }
 
-    fn params(data: Vec<Vec<f32>>, population_size: usize, generations: usize) -> EvolutionParams {
-        let n_vars = data[0].len() - 1;
+    fn params(n_vars: usize, population_size: usize, generations: usize) -> EvolutionParams {
         EvolutionParams {
             generations,
             population_size,
             fset: None,
             fitness_function: Arc::new(MSEFitness),
             val_metrics: vec![Arc::new(MSEFitness) as Arc<dyn FitnessFunction>],
-            training: data.clone(),
-            validation: data,
             variables: Variables { indices: (0..n_vars).collect(), names: None },
-            target_index: n_vars,
             notifier: EvolutionNotifier::new(),
             csv_logger: None,
             simplify: false,
@@ -131,9 +377,64 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
     }
 
     #[test]
+    fn process_data_excludes_target() {
+        let (x, y) = process_data(&[vec![3., 4., 5.]], 2).unwrap();
+        assert_eq!(x, ndarray::array![[3., 4.]]);
+        assert_eq!(y, [5.]);
+    }
+
+    #[test]
+    fn fit_in_memory() {
+        let config = crate::config::Config {
+            csv_output: Some(env!("CARGO_MANIFEST_DIR").into()),
+            pop: Some(20), generations: Some(2), cores: Some(1), seed: Some(42),
+            fitness: Some("mse".into()), ..Default::default()
+        };
+        let data = dataset(50, 0.0);
+        let x = features(&data);
+        let y = targets(&data);
+        let fit = |eval| crate::fit_data(&x, &y, eval, None, &config, EvolutionNotifier::new());
+        let result = fit(None).unwrap();
+        assert_close(mse(&result.predict(&x).unwrap(), &y), result.fitness()[0]);
+        assert!(fit(Some((&x[..10], &y[..10]))).is_ok());
+        assert!(fit(Some((&x, &y[..10]))).is_err());
+    }
+
+    #[test]
+    fn predict_checks_every_row_without_feature_names() {
+        let result = run(&dataset(50, 0.0), params(2, 20, 2), 42).unwrap();
+        assert!(result.predict(&[vec![1., 2., 3.]]).is_err());
+        assert!(result.predict(&[vec![1.]]).is_err());
+        assert!(result.predict(&[vec![1., 2.], vec![]]).is_err());
+    }
+
+    #[test]
+    fn fit_from_config_is_repeatable_and_checks_ranges() {
+        let mut config = crate::config::Config {
+            dataset: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/linear_scaling_test.csv").into()),
+            header: Some(true),
+            variables: Some(vec![2, 0]),
+            target: Some(1),
+            pop: Some(20),
+            generations: Some(2),
+            cores: Some(1),
+            seed: Some(42),
+            fset: Some(vec!["sum".into(), "mul".into()]),
+            ..Default::default()
+        };
+        let first = crate::fit(config.clone(), None).unwrap();
+        assert_eq!(first.feature_names().unwrap(), ["z", "x"]);
+        let second = crate::fit(config.clone(), None).unwrap();
+        assert_eq!(first.expression(), second.expression());
+        config.range = Some(vec![0]);
+        assert!(crate::fit(config, None).is_err());
+    }
+
+    #[test]
     fn predict_reproduces_training_fitness() {
         let data = dataset(200, 0.0);
-        let result = fit(params(data.clone(), 100, 10), Some(1), None).unwrap();
+        let n_vars = data[0].len() - 1;
+        let result = run(&data, params(n_vars, 100, 10), 1).unwrap();
 
         let pred = result.predict(&features(&data)).unwrap();
         assert_eq!(pred.len(), data.len());
@@ -145,9 +446,10 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
     #[test]
     fn predict_with_linear_scaling_uses_coefficients() {
         let data = dataset(200, 3.0);
-        let mut p = params(data.clone(), 100, 10);
+        let n_vars = data[0].len() - 1;
+        let mut p = params(n_vars, 100, 10);
         p.linear_scaling = true;
-        let result = fit(p, Some(2), None).unwrap();
+        let result = run(&data, p, 2).unwrap();
 
         let pred = predict(result.tree(), &features(&data)).unwrap();
         assert_close(mse(&pred, &targets(&data)), result.fitness()[0]);
@@ -156,8 +458,9 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
     #[test]
     fn same_seed_gives_same_model() {
         let data = dataset(150, 0.0);
-        let a = fit(params(data.clone(), 80, 8), Some(42), None).unwrap();
-        let b = fit(params(data, 80, 8), Some(42), None).unwrap();
+        let n_vars = data[0].len() - 1;
+        let a = run(&data, params(n_vars, 80, 8), 42).unwrap();
+        let b = run(&data, params(n_vars, 80, 8), 42).unwrap();
         assert_eq!(a.expression(), b.expression());
         assert_eq!(a.fitness(), b.fitness());
     }
@@ -167,8 +470,9 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
         // Same trees, different targets: a shared cache would return stale vectors.
         let first = dataset(150, 0.0);
         let second = dataset(150, 10.0);
-        let _ = fit(params(first, 80, 5), Some(7), None).unwrap();
-        let result = fit(params(second.clone(), 80, 5), Some(7), None).unwrap();
+        let n_vars = first[0].len() - 1;
+        run(&first, params(n_vars, 80, 5), 7).unwrap();
+        let result = run(&second, params(n_vars, 80, 5), 7).unwrap();
 
         let pred = result.predict(&features(&second)).unwrap();
         assert_close(mse(&pred, &targets(&second)), result.fitness()[0]);
@@ -177,17 +481,19 @@ pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::err
     #[test]
     fn empty_input_gives_empty_prediction() {
         let data = dataset(50, 0.0);
-        let result = fit(params(data, 20, 2), Some(3), None).unwrap();
+        let n_vars = data[0].len() - 1;
+        let result = run(&data, params(n_vars, 20, 2), 3).unwrap();
         assert!(result.predict(&[]).unwrap().is_empty());
     }
 
     #[test]
     fn invalid_parameters_are_errors_not_panics() {
         let data = dataset(50, 0.0);
-        assert!(fit(params(data.clone(), 0, 5), None, None).is_err());
-        assert!(fit(params(data.clone(), 20, 0), None, None).is_err());
-        let mut p = params(data, 20, 5);
+        let n_vars = data[0].len() - 1;
+        assert!(run(&data, params(n_vars, 0, 5), Defaults::SEED).is_err());
+        assert!(run(&data, params(n_vars, 20, 0), Defaults::SEED).is_err());
+        let mut p = params(n_vars, 20, 5);
         p.generation_logging_step = 0;
-        assert!(fit(p, None, None).is_err());
+        assert!(run(&data, p, Defaults::SEED).is_err());
     }
 }

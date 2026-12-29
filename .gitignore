@@ -24,3 +24,7 @@ Cargo.toml.orig
 
 # Datasets for internal testing
 /datasets/
+
+.venv/
+*.so
+__pycache__/.

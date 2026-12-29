@@ -2,7 +2,6 @@ use crate::result::EvolutionResult;
 use std::cmp::min;
 use crate::nodes::{Coefficients, Individual};
 use crate::fitness::FitnessFunction;
-use crate::nodes::vectorized::vectorize_data;
 use crate::nodes::VectorizedEval;
 use crate::nodes::{EvaluationContext, Node, dominates, EvalCache, Simplifier};
 use crate::operations::{crossover, mutate, ramped_half_and_half};
@@ -22,10 +21,14 @@ use crate::optimization::optimize_constants;
 use crate::ui::EvolutionEvent;
 
 pub fn evolve(
+    training_data: &Array2<f32>,
+    target_vec: &[f32],
+    validation_data: &Array2<f32>,
+    target_validation_vec: &[f32],
     params: EvolutionParams,
     mut rng: &mut StdRng,
     cache_size: usize,
-) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
+) -> Result<EvolutionResult, Box<dyn std::error::Error + Send + Sync>> {
     let params = params.validate()?;
     let start_time = Instant::now();
     let cache = EvalCache::new(cache_size);
@@ -33,27 +36,8 @@ pub fn evolve(
         total_size: params.population_size
     });
 
-    let (vect_data, target_vec) = {
-        let vect_data = vectorize_data(&params.training)?;
-        let target = params.training
-            .iter()
-            .map(|row| row[params.target_index])
-            .collect::<Vec<f32>>();
-        (vect_data, target)
-    };
 
-    let (vect_validation, target_validation_vec) = {
-        let vect_validation = vectorize_data(&params.validation)?;
-        let target = params.validation
-            .iter()
-            .map(|row| row[params.target_index])
-            .collect::<Vec<f32>>();
-        (vect_validation, target)
-    };
-
-    let training_data = &vect_data;
-    let validation_data = &vect_validation;
-    let mut validation_scratch = Array1::<f32>::zeros(vect_validation.nrows());
+    let mut validation_scratch = Array1::<f32>::zeros(validation_data.nrows());
     let mut validation_pool: Vec<Array1<f32>> = Vec::new();
     
     let mut population: Vec<Individual> = Vec::new();
@@ -207,9 +191,7 @@ pub fn evolve(
 
             // Log only at specified generation steps and always the last generation
             if let Ok(mut logger) = logger.lock() && (generation % params.generation_logging_step == 0 || generation == params.generations - 1) {
-                if let Err(e) = logger.log_generation(generation, &metrics) {
-                    eprintln!("Errore nel salvataggio CSV: {}", e);
-                }
+                logger.log_generation(generation, &metrics)?;
             }
         }
         
@@ -276,6 +258,8 @@ pub fn evolve(
     let best_simp_str = best_simp.describe();
 
     let result = EvolutionResult {
+        feature_count: training_data.ncols(),
+        feature_names: params.variables.names,
         best: best_simp_str.clone(),
         fitness: best_fitness.clone(),
         tree: best_individual.clone(),
@@ -412,7 +396,7 @@ fn is_new(tree: &Node, seen_hashes: &mut HashSet<u64>) -> bool {
 
 fn evaluate_train(
     params: &EvolutionParams,
-    target_vec: &Vec<f32>,
+    target_vec: &[f32],
     training_data: &Array2<f32>,
     scratch: &mut Array1<f32>,
     pool: &mut Vec<Array1<f32>>,
@@ -484,7 +468,7 @@ fn evaluate_train(
 fn evaluate_individual(
     individual: &Node,
     data: ArrayView2<'_, f32>,
-    target: &Vec<f32>,
+    target: &[f32],
     context: EvaluationContext,
     fitness_fn: &dyn FitnessFunction,
     out: &mut Array1<f32>,

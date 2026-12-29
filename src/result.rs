@@ -3,6 +3,8 @@ use crate::nodes::Node;
 
 #[derive(Serialize)]
 pub struct EvolutionResult {
+    pub(crate) feature_count: usize,
+    pub(crate) feature_names: Option<Vec<String>>,
     pub(crate) best: String,
     pub(crate) fitness: Vec<f32>,
     #[serde(skip_serializing)]
@@ -19,7 +21,15 @@ impl EvolutionResult {
     pub fn tree(&self) -> &Node {
         &self.tree
     }
+    /// Feature names in prediction order, if provided during training.
+    pub fn feature_names(&self) -> Option<&[String]> {
+        self.feature_names.as_deref()
+    }
+    /// Supply only features in training order (`Config::variables` for CSV, not file order).
     pub fn predict(&self, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        if let Some(row) = x.iter().find(|row| row.len() != self.feature_count) {
+            return Err(format!("Expected {} feature columns, got {}", self.feature_count, row.len()).into());
+        }
         crate::predict(&self.tree, x)
     }
 }

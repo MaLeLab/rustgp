@@ -43,3 +43,5 @@ debug = true
 name = "rustgp"
 path = "src/main.rs"
 
+[workspace]
+members = ["rustgp-py"]
