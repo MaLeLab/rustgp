@@ -128,7 +128,6 @@ pub struct EvolutionParams {
     pub variables: Variables,
     pub target_index: usize,
     pub notifier: EvolutionNotifier,
-    pub result_path: Option<PathBuf>,
     pub csv_logger: Option<Arc<Mutex<CsvLogger>>>,
     pub simplify: bool,
     pub age_limit: i16,
@@ -140,7 +139,6 @@ pub struct EvolutionParams {
     pub linear_scaling: bool,
     pub optimize_constants: bool,
     pub optimize_probability: f32,
-    pub seed: u64,
     pub de_config: DifferentialEvolutionConfig,
 }
 

@@ -1,20 +1,17 @@
 use crate::result::EvolutionResult;
 use std::cmp::min;
-use crate::{Coefficients, Individual};
+use crate::nodes::{Coefficients, Individual};
 use crate::fitness::FitnessFunction;
 use crate::nodes::vectorized::vectorize_data;
 use crate::nodes::VectorizedEval;
-use crate::nodes::{EvaluationContext, Node, dominates, get_cache_hit_ratio, Simplifier};
+use crate::nodes::{EvaluationContext, Node, dominates, EvalCache, Simplifier};
 use crate::operations::{crossover, mutate, ramped_half_and_half};
 use rand::prelude::*;
 use rand::rngs::StdRng;
 use rayon::prelude::*;
 use std::collections::HashSet;
-use std::fs::File;
-use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
-use crate::ui::EvolutionEvent;
 use crate::logger::CsvMetrics;
 use ndarray::{Array1, Array2, ArrayView2};
 use rand::seq::index::sample;
@@ -22,16 +19,18 @@ use crate::config::EvolutionParams;
 use crate::linear::linear_scale;
 use crate::nodes::core::{extract_constants, HashMemo, apply_constants};
 use crate::optimization::optimize_constants;
+use crate::ui::EvolutionEvent;
 
 pub fn evolve(
     params: EvolutionParams,
     mut rng: &mut StdRng,
-) -> Result<(), Box<dyn std::error::Error>> {
+    cache_size: usize,
+) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
     let start_time = Instant::now();
+    let cache = EvalCache::new(cache_size);
     params.notifier.notify(EvolutionEvent::PopulationInitStart {
         total_size: params.population_size
     });
-
 
     let (vect_data, target_vec) = {
         let vect_data = vectorize_data(&params.training)?;
@@ -87,7 +86,7 @@ pub fn evolve(
             ),
             |(scratch, pool, hash_memo), (index, mut ind)| {
                 let mut rng_train = StdRng::seed_from_u64(seeds[index]);
-                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind, &mut rng_train);
+                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &cache, &mut ind, &mut rng_train);
                 let current = created_individuals.fetch_add(1, Ordering::Relaxed) + 1;
 
                 params.notifier.notify(EvolutionEvent::PopulationInitProgress {
@@ -133,6 +132,7 @@ pub fn evolve(
                 &mut validation_scratch,
                 &mut validation_pool,
                 &mut validation_hash_memo,
+                &cache,
                 coefficients,
             );
             val_results.push(f);
@@ -184,10 +184,10 @@ pub fn evolve(
             ),
             |(scratch, pool, hash_memo), (index, mut ind)| {
                 let mut rng_train = StdRng::seed_from_u64(seeds[index]);
-                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &mut ind, &mut rng_train);
+                evaluate_train(&params, &target_vec, training_data, scratch, pool, hash_memo, &cache, &mut ind, &mut rng_train);
         });
 
-        let cache_ratio = get_cache_hit_ratio();
+        let cache_ratio = cache.hit_ratio();
         let diversity = calculate_diversity(&population);
         let gen_elapsed = gen_start.elapsed();
 
@@ -263,6 +263,7 @@ pub fn evolve(
             &mut validation_scratch,
             &mut validation_pool,
             &mut validation_hash_memo,
+            &cache,
             best_coefficients
         );
         best_validation.push(f);
@@ -273,15 +274,10 @@ pub fn evolve(
     let best_simp = simplify_individual(&best_individual);
     let best_simp_str = best_simp.describe();
 
-    if let Some(result_path) = params.result_path {
-        let r = EvolutionResult {
-            best: best_simp_str.clone(),
-            fitness: best_fitness.clone(),
-        };
-        let json_str = serde_json::to_string_pretty(&r)?;
-        let mut file = File::create(result_path)?;
-        file.write_all(json_str.as_bytes())?;
-    }
+    let result = EvolutionResult {
+        best: best_simp_str.clone(),
+        fitness: best_fitness.clone(),
+    };
 
     params.notifier.notify(EvolutionEvent::EvolutionComplete {
         final_fitness: best_fitness.clone(),
@@ -292,7 +288,7 @@ pub fn evolve(
         best_individual_simp: best_simp_str,
     });
 
-    Ok(())
+    Ok(result)
 }
 
 fn individual_comparator(a: &Individual, b: &Individual) -> std::cmp::Ordering {
@@ -418,7 +414,9 @@ fn evaluate_train(
     training_data: &Array2<f32>,
     scratch: &mut Array1<f32>,
     pool: &mut Vec<Array1<f32>>,
-    hash_memo: &mut HashMemo, ind: &mut Individual,
+    hash_memo: &mut HashMemo,
+    cache: &EvalCache,
+    ind: &mut Individual,
     rng: &mut impl Rng) {
 
     let p = if params.optimize_constants && rng.random::<f32>() < params.optimize_probability{
@@ -438,6 +436,7 @@ fn evaluate_train(
                     scratch,
                     pool,
                     hash_memo,
+                    cache,
                     coefficients,
                 );
                 (fitness[0], (fitness, coeff))
@@ -469,6 +468,7 @@ fn evaluate_train(
                scratch,
                pool,
                hash_memo,
+               cache,
                coefficients,
            );
            (fitness, coeff)
@@ -488,9 +488,10 @@ fn evaluate_individual(
     out: &mut Array1<f32>,
     pool: &mut Vec<Array1<f32>>,
     hash_memo: &mut HashMemo,
+    cache: &EvalCache,
     mut coefficients: Option<Coefficients>,
 ) -> (Vec<f32>, Option<Coefficients>) {
-    let _ = individual.eval_batch_vectorized(data, context, out, pool, hash_memo);
+    let _ = individual.eval_batch_vectorized(data, context, out, pool, hash_memo, cache);
 
     if let Some(mut c) = coefficients {
         if context == EvaluationContext::Training{

@@ -11,8 +11,8 @@ const NODE_TYPES: &[NodeType] = &[
 
 #[derive(Clone)]
 pub struct Variables{
-    pub(crate) indices: Vec<usize>,
-    pub(crate) names: Option<Vec<String>>
+    pub indices: Vec<usize>,
+    pub names: Option<Vec<String>>
 }
 
 fn grow(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {

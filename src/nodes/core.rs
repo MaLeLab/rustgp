@@ -434,3 +434,17 @@ pub fn apply_constants(node: &mut Node, constants: &[f32], pos: &mut usize) {
         | Node::Cube(child)=> apply_constants(child, constants, pos),
     }
 }
+
+#[derive(Clone, Copy)]
+pub struct Coefficients {
+    pub(crate) a: f32,
+    pub(crate) b: f32
+}
+
+#[derive(Clone)]
+pub struct Individual {
+    pub(crate) tree: Node,
+    pub(crate) fitness: Option<Vec<f32>>,
+    pub(crate) ttl: i16,
+    pub(crate) coefficients: Option<Coefficients>,
+}

@@ -1,7 +1,8 @@
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
-use crate::ui::observer::{EvolutionEvent, EvolutionObserver};
+
 use std::sync::{Arc, Mutex};
 use crossterm::style::Stylize;
+use crate::ui::{EvolutionEvent, EvolutionObserver};
 use crate::{footer, header, surround};
 use crate::utils::{b, format_fitness_value, k, v};
 

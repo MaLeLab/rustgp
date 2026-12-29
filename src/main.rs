@@ -1,36 +1,23 @@
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-mod nodes;
-mod operations;
-mod dataset;
-mod fitness;
-mod evolution;
-mod ui;
-mod utils;
-mod logger;
-mod config;
-mod result;
-mod linear;
-mod optimization;
 
+use std::fs::File;
 use anyhow::{Result, Context};
-use nodes::{Node, NodeType};
-use operations::{Variables};
-use fitness::*;
+use librustgp::nodes::NodeType;
+use librustgp::operations::{Variables};
+use librustgp::fitness::*;
 use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 use crossterm::style::Stylize;
-use dataset::{detect_separator, read_data_file};
-use rand::rngs::StdRng;
-use rand::SeedableRng;
-use evolution::evolve;
-use nodes::initialize_cache;
-use ui::*;
-use logger::CsvLogger;
-use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
-use crate::utils::{b, k, v};
+use librustgp::dataset::{detect_separator, read_data_file};
+use librustgp::logger::CsvLogger;
+use librustgp::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
+use std::io::Write;
+use librustgp::{fit, footer, header, init_threads, surround};
+use librustgp::ui::{EmptyObserver, EvolutionNotifier, ProgressBarObserver, TuiObserver};
+use librustgp::utils::{b, k, v};
 
 fn parse_de_pop_size(s: &str) -> Result<usize, String> {
     let value = s.parse::<usize>().map_err(|e| e.to_string())?;
@@ -176,21 +163,6 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
 
 }
 
-
-#[derive(Clone, Copy)]
-struct Coefficients {
-    a: f32,
-    b: f32
-}
-
-#[derive(Clone)]
-struct Individual {
-    tree: Node,
-    fitness: Option<Vec<f32>>,
-    ttl: i16,
-    coefficients: Option<Coefficients>,
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
 
@@ -237,7 +209,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let de_f = final_config.de_f.unwrap_or(Defaults::DE_F);
     let de_cross_prob = final_config.de_cross_prob.unwrap_or(Defaults::DE_CROSS_PROB);
 
-    initialize_cache(cache_size)?;
 
     let mut fset_output = surround!(k("Function set:"), b("complete (default)"));
     let fset = match &final_config.fset {
@@ -262,16 +233,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let available_cores = num_cpus::get();
-    let cores_to_use = match final_config.cores {
-        Some(requested) => requested.min(available_cores),
-        None => available_cores,
-    };
-
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(cores_to_use)
-        .build_global()
-        .context("Error in thread pool configuration")?;
-
+    let cores_to_use = init_threads(final_config.cores)?;
 
     let separator = final_config.separator.unwrap_or_else(|| detect_separator(&dataset));
 
@@ -297,13 +259,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let training = data[range[0]..=range[1]].to_vec();
     let validation = data[vrange[0]..=vrange[1]].to_vec();
 
-
     let seed = final_config.seed.unwrap_or_else(|| {
         let random_seed = 12345u64;
         random_seed
     });
-
-    let mut rng = StdRng::seed_from_u64(seed);
 
     let variables_obj = Variables {
         indices: (0..variables.len()).collect(),
@@ -352,7 +311,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", b(&header!("rustgp - symbolic regression made in rust")));
         println!("{}", surround!(&b("")));
 
-        println!("{}", surround!("Cache initialized".dark_magenta(), v("-".to_string()), v(cache_size.to_string())));
+        println!("{}", surround!("Cache size".dark_magenta(), v("-".to_string()), v(cache_size.to_string())));
         #[cfg(feature = "simd")]
         println!("{}", surround!(k("SIMD optimization:"), v("enabled".to_string())));
         println!("{}", surround!(k("Available cores:"), v(available_cores.to_string())));
@@ -459,7 +418,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let evolution_params = EvolutionParams {
         generations,
         population_size: pop,
-        seed,
         fset,
         fitness_function,
         val_metrics,
@@ -468,7 +426,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         variables: variables_obj,
         target_index,
         notifier,
-        result_path,
         csv_logger,
         simplify,
         age_limit,
@@ -483,16 +440,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         de_config,
     };
 
-    let result = evolve(evolution_params, &mut rng);
-
+    let result = fit(evolution_params, Some(seed), Some(cache_size))?;
     if let Some(tui_observer) = tui_observer_opt {
-        if result.is_ok() {
-            // Only if evolution completed correctly, wait for user input
-            tui_observer.wait_for_user_input()?;
-        }
+        tui_observer.wait_for_user_input()?;
     }
     
-    result
+    if let Some(result_path) = result_path {
+        let json_str = serde_json::to_string_pretty(&result)?;
+        let mut file = File::create(result_path)?;
+        file.write_all(json_str.as_bytes())?;
+    }
+    
+    Ok(())
 
 }
 

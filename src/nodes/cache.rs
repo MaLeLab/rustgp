@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use moka::sync::Cache;
 use std::sync::atomic::{AtomicU64, Ordering};
 use ndarray::Array1;
@@ -10,44 +10,54 @@ pub enum EvaluationContext {
 }
 type VectorCache = Cache<(EvaluationContext, u64), Arc<Array1<f32>>>;
 
-static VECTOR_CACHE: OnceLock<VectorCache> = OnceLock::new();
-static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
-static CACHE_REQUESTS: AtomicU64 = AtomicU64::new(0);
-
-pub fn initialize_cache(size: usize) -> Result<(), Box<dyn std::error::Error>> {
-    VECTOR_CACHE
-        .set(Cache::new(size.max(1) as u64))
-        .map_err(|_| "Cache already initialized")?;
-
-    Ok(())
+pub struct EvalCache {
+    cache: VectorCache,
+    hits: AtomicU64,
+    requests: AtomicU64,
 }
 
-pub fn get_vector_cache(key: &(EvaluationContext, u64)) -> Option<Arc<Array1<f32>>> {
-    increment_cache_request();
-    VECTOR_CACHE.get()?.get(key).inspect(|_| increment_cache_hit())
-}
+impl EvalCache {
+    pub fn new(size: usize) -> Self {
+        Self {
+            cache: Cache::new(size.max(1) as u64),
+            hits: AtomicU64::new(0),
+            requests: AtomicU64::new(0),
+        }
+    }
 
-pub fn put_vector_cache(key: (EvaluationContext, u64), value: Array1<f32>) {
-    if let Some(cache) = VECTOR_CACHE.get() {
-        cache.insert(key, Arc::new(value));
+    pub(super) fn get(&self, key: &(EvaluationContext, u64)) -> Option<Arc<Array1<f32>>> {
+        self.requests.fetch_add(1, Ordering::Relaxed);
+        self.cache.get(key).inspect(|_| {
+            self.hits.fetch_add(1, Ordering::Relaxed);
+        })
+    }
+
+    pub(super) fn insert(&self, key: (EvaluationContext, u64), value: Array1<f32>) {
+        self.cache.insert(key, Arc::new(value));
+    }
+
+    pub fn hit_ratio(&self) -> f32 {
+        let hits = self.hits.load(Ordering::Relaxed);
+        let requests = self.requests.load(Ordering::Relaxed);
+        if requests == 0 {
+            0.0
+        } else {
+            hits as f32 / requests as f32 * 100.0
+        }
     }
 }
 
-pub fn increment_cache_hit() {
-    CACHE_HITS.fetch_add(1, Ordering::Relaxed);
-}
-
-pub fn increment_cache_request() {
-    CACHE_REQUESTS.fetch_add(1, Ordering::Relaxed);
-}
-
-pub fn get_cache_hit_ratio() -> f32 {
-    let hits = CACHE_HITS.load(Ordering::Relaxed);
-    let requests = CACHE_REQUESTS.load(Ordering::Relaxed);
-    if requests == 0 {
-        0.0
-    } else {
-        hits as f32 / requests as f32 * 100.0
-    }
+#[test]
+fn cache_isolates_entries_and_statistics() {
+    let first = EvalCache::new(16);
+    let second = EvalCache::new(16);
+    let key = (EvaluationContext::Training, 1);
+    assert_eq!(first.hit_ratio(), 0.0);
+    first.insert(key, Array1::ones(1));
+    assert!(first.get(&key).is_some());
+    assert!(first.get(&(EvaluationContext::Validation, 1)).is_none());
+    assert!(second.get(&key).is_none());
+    assert_eq!(first.hit_ratio(), 50.0);
+    assert_eq!(second.hit_ratio(), 0.0);
 }
 
