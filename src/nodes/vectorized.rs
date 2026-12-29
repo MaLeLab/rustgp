@@ -216,18 +216,16 @@ pub fn vectorize_data(data: &[Vec<f32>]) -> Result<Array2<f32>, String> {
 }
 
 #[cfg(test)]
-#[cfg(feature = "vectorized")]
 mod vectorized_tests {
-    use std::collections::HashMap;
     use super::*;
-    use ndarray::{array, Array1, ArrayView2};
+    use ndarray::{array, Array1};
 
     fn make_data() -> Array2<f32> {
         array![[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
     }
 
     #[test]
-    fn test_nodi_foglia() {
+    fn test_leaf_nodes() {
         let cache = EvalCache::new(256);
         let data = make_data();
         let ctx = EvaluationContext::Training;
@@ -252,7 +250,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_operazioni_binarie() {
+    fn test_binary_operations() {
         let cache = EvalCache::new(256);
         let data = make_data();
         let ctx = EvaluationContext::Training;
@@ -294,7 +292,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_operazioni_unarie() {
+    fn test_unary_operations() {
         let cache = EvalCache::new(256);
         let data = array![[2.0], [0.0], [-1.0]];
         let ctx = EvaluationContext::Training;
@@ -324,7 +322,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_funzioni_trascendentali() {
+    fn test_transcendental_functions() {
         let cache = EvalCache::new(256);
         let data = array![[0.0], [1.0]];
         let ctx = EvaluationContext::Training;
@@ -369,7 +367,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_log_e_sqrt_con_casi_limite() {
+    fn test_log_and_sqrt_edge_cases() {
         let cache = EvalCache::new(256);
         let data = array![[1.0], [4.0], [-1.0], [0.0]];
         let ctx = EvaluationContext::Training;
@@ -383,7 +381,7 @@ mod vectorized_tests {
         assert!((out[0] - 0.0).abs() < 1e-10);
         let x: f32 = 4.0;
         assert!((out[1] - x.ln()).abs() < 1e-10);
-        assert_eq!(out[2], f32::NEG_INFINITY);
+        assert!(out[2].is_nan());
         assert_eq!(out[3], f32::NEG_INFINITY);
 
         // Sqrt
@@ -396,7 +394,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_divisione_per_zero() {
+    fn test_division_by_zero() {
         let cache = EvalCache::new(256);
         let data = array![[1.0], [0.0]];
         let ctx = EvaluationContext::Training;
@@ -448,7 +446,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_espressione_complessa() {
+    fn test_complex_expression() {
         let cache = EvalCache::new(256);
         let data = make_data();
         let ctx = EvaluationContext::Training;
@@ -475,7 +473,7 @@ mod vectorized_tests {
     }
 
     #[test]
-    fn test_pool_riutilizzo() {
+    fn test_buffer_pool_reuse() {
         let cache = EvalCache::new(256);
         let data = make_data();
         let ctx = EvaluationContext::Training;
@@ -497,13 +495,17 @@ mod vectorized_tests {
 
         node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo, &cache);
 
-        // Il pool dovrebbe contenere buffer riutilizzabili
-        assert!(pool.len() > 0, "Il pool dovrebbe contenere buffer dopo l'esecuzione");
+        let expected = array![2.5, 12.75, 30.0 + 5.0 / 6.0];
+        assert_eq!(out, expected);
+        assert!(!pool.is_empty());
+        let pool_size = pool.len();
 
-        // Verifica il risultato
-        // (x*y) + (x/y) per ogni riga
-        assert!((out[0] - (2.0 + 0.5)).abs() < 1e-10);
-        assert!((out[1] - (12.0 + 0.75)).abs() < 1e-10);
+        // Una cache vuota forza il ricalcolo con i buffer già disponibili.
+        let cache = EvalCache::new(256);
+        out.fill(f32::NAN);
+        node.eval_batch_vectorized(data.view(), ctx, &mut out, &mut pool, &mut hash_memo, &cache);
+        assert_eq!(out, expected);
+        assert_eq!(pool.len(), pool_size);
     }
 
     #[test]

@@ -278,6 +278,7 @@ pub fn evolve(
     let result = EvolutionResult {
         best: best_simp_str.clone(),
         fitness: best_fitness.clone(),
+        tree: best_individual.clone(),
     };
 
     params.notifier.notify(EvolutionEvent::EvolutionComplete {

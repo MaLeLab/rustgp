@@ -7,6 +7,7 @@ use ndarray::Array1;
 pub enum EvaluationContext {
     Training,
     Validation,
+    Prediction,
 }
 type VectorCache = Cache<(EvaluationContext, u64), Arc<Array1<f32>>>;
 
