@@ -1,7 +1,6 @@
 # rustgp - A Rust Genetic Programming Library
 
-A Rust library for genetic programming that implements symbolic regression and evolutionary algorithms. The library
-provides tools for generating, mutating, and evolving expression trees with support for various mathematical operations.
+`rustgp` uses genetic programming to evolve symbolic regression models. You can use it from the command line, embed it as a Rust library, or train models in Python with a scikit-learn-compatible estimator.
 
 ## Features
 
@@ -26,7 +25,7 @@ provides tools for generating, mutating, and evolving expression trees with supp
 - Expression simplification—Automatic simplification of symbolic expressions
 - Age-based population management—Configurable age limits for individuals
 - JSON result export—Save the best individual and its fitness to a JSON file
-
+- Rust and Python APIs for training models and predicting on new data
 
 
 ## Command Line Usage
@@ -566,6 +565,59 @@ not a guaranteed wall-clock runtime multiplier; actual cost depends on the
 individuals and dataset.
 
 
+## Rust Library Usage
+
+```rust
+use rustgp::{config::Config, fit_data, ui::EvolutionNotifier};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let x = vec![vec![0.0], vec![1.0], vec![2.0], vec![3.0]];
+    let y = vec![1.0, 3.0, 5.0, 7.0];
+    let config = Config {
+        pop: Some(100),
+        generations: Some(20),
+        seed: Some(42),
+        ..Config::default()
+    };
+
+    let model = fit_data(&x, &y, None, None, &config, EvolutionNotifier::new())?;
+    println!("{} ({:?})", model.expression(), model.fitness());
+    println!("{:?}", model.predict(&[vec![4.0], vec![5.0]])?);
+    Ok(())
+}
+```
+
+`fit_data` accepts optional validation data `Some((&x_val, &y_val))` and optional feature names. It ignores CSV logging settings. To train from a file instead, set `dataset`, `variables`, and `target` in `Config` and call `rustgp::fit(config, None)`. Both functions return an `EvolutionResult`. Pass only feature columns to `predict`, in training order (`Config::variables` for file-based training), without the target column.
+
+## Python Usage
+
+Build and install the PyO3 bindings from the repository root with a Rust toolchain and Python 3.9 or newer:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install ./rustgp-py
+```
+
+The build uses `maturin` and installs NumPy and scikit-learn as dependencies.
+
+```python
+import numpy as np
+from rustgp import SymbolicRegressor
+
+X = np.arange(20, dtype=np.float32).reshape(-1, 1)
+y = 2 * X[:, 0] + 1
+model = SymbolicRegressor(population_size=100, generations=20, random_state=42)
+model.fit(X[:15], y[:15], eval_set=(X[15:], y[15:]))
+
+print(model.expression_)
+print(model.fitness_)
+print(model.predict(X[15:]))
+```
+
+`eval_set` is optional and supplies data for validation metrics. Without it, validation uses the training data. The estimator preserves string feature names from pandas DataFrames; prediction inputs must match the training features in number and order.
+
+
 ## Dependencies
 The versions below are the requirements declared in `Cargo.toml`; they are not all
 exactly pinned versions.
@@ -618,6 +670,7 @@ exactly pinned versions.
 - ✔️ **CSV Logging** - Comprehensive evolution metrics logging
 - ✔️ **TUI (Terminal UI)** - Advanced terminal user interface
 - ✔️ **Configuration File** - TOML configuration file support
+- ✔️ **Programmatic Training and Prediction** - Rust API and scikit-learn-compatible Python estimator
 
 
 ### 🚧 In Development
