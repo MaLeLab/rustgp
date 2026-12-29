@@ -1,7 +1,7 @@
 use rand::Rng;
+use crate::config::DifferentialEvolutionConfig;
 
-
-pub fn optimize_constants<O,P>(rng: &mut impl Rng, constants: &mut [f32], mut objective: O) -> P
+pub fn optimize_constants<O,P>(rng: &mut impl Rng, constants: &mut [f32], mut objective: O, de_config: &DifferentialEvolutionConfig) -> P
 where O: FnMut(&[f32]) -> (f32, P) {
     debug_assert!(!constants.is_empty());
     /*  
@@ -15,15 +15,10 @@ where O: FnMut(&[f32]) -> (f32, P) {
      *  the newly created individuals.
      *  We use DE because it is quite simple and works reasonably well in many continuous cases.
      */
-    const DE_POP_SIZE: usize = 5; // Must be greater than 4
-    const DE_TRIALS: usize = 15; // Number of new individuals being generated
-    const DE_PERTURBATION: f32 = 0.8; // How big should be the initial perturbation to seed the population
-    const DE_F: f32 = 0.8; // Differential weight
-    const DE_CROSS_PROB: f32 = 0.5; // crossover probability
     let individual_len = constants.len();
-    let mut pop: Vec<f32> = vec![0.0; DE_POP_SIZE * individual_len];
-    let mut fit: Vec<f32> = vec! [0.0; DE_POP_SIZE];
-    let mut payloads: Vec<P> = Vec::with_capacity(DE_POP_SIZE);
+    let mut pop: Vec<f32> = vec![0.0; de_config.pop_size * individual_len];
+    let mut fit: Vec<f32> = vec! [0.0; de_config.pop_size];
+    let mut payloads: Vec<P> = Vec::with_capacity(de_config.pop_size);
     let (initial_fit, payload) = objective(constants);
     // Allow easy iteration over all individuals by breaking the matrix in a series of equally-sized chunks
     let mut mut_individuals = pop.chunks_exact_mut(individual_len);
@@ -33,7 +28,7 @@ where O: FnMut(&[f32]) -> (f32, P) {
     payloads.push(payload);
     for (i, ind) in mut_individuals.enumerate() {
         for (gene, seed_gene) in ind.iter_mut().zip(constants.iter()) {
-            let perturbation: f32 = DE_PERTURBATION * 2.0 * (rng.random::<f32>()-0.5);
+            let perturbation: f32 = de_config.perturbation * 2.0 * (rng.random::<f32>()-0.5);
             *gene = *seed_gene + perturbation;
         }
         let (f, p) = objective(ind);
@@ -41,18 +36,18 @@ where O: FnMut(&[f32]) -> (f32, P) {
         payloads.push(p);
     }
     let mut trial = vec![0.0; individual_len];
-    for i in 0..DE_TRIALS {
-        let idx = i%DE_POP_SIZE; 
+    for i in 0..de_config.trials {
+        let idx = i%de_config.pop_size;
         let x = &pop[idx*individual_len .. (idx+1)*individual_len];
-        let idx_a = loop {let i = rng.random_range(0..DE_POP_SIZE); if i != idx {break i;}};
+        let idx_a = loop {let i = rng.random_range(0..de_config.pop_size); if i != idx {break i;}};
         let a = &pop[idx_a*individual_len .. (idx_a+1)*individual_len];
-        let idx_b = loop {let i = rng.random_range(0..DE_POP_SIZE); if i != idx && i != idx_a {break i;}};
+        let idx_b = loop {let i = rng.random_range(0..de_config.pop_size); if i != idx && i != idx_a {break i;}};
         let b = &pop[idx_b*individual_len .. (idx_b+1)*individual_len];
-        let idx_c = loop {let i = rng.random_range(0..DE_POP_SIZE); if i != idx && i != idx_a && i != idx_b {break i;}};
+        let idx_c = loop {let i = rng.random_range(0..de_config.pop_size); if i != idx && i != idx_a && i != idx_b {break i;}};
         let c = &pop[idx_c*individual_len .. (idx_c+1)*individual_len];
         let i_forced = rng.random_range(0..individual_len);
         for (((((t, &a), &b), &c), &x), i) in trial.iter_mut().zip(a).zip(b).zip(c).zip(x).zip(0..individual_len) {
-            *t = if i == i_forced || rng.random::<f32>() < DE_CROSS_PROB { a + DE_F * (b - c) } else { x };
+            *t = if i == i_forced || rng.random::<f32>() < de_config.cross_prob { a + de_config.f * (b - c) } else { x };
         }
         let new_fit = objective(&trial);
         if  new_fit.0 <= fit[idx] {
@@ -63,7 +58,7 @@ where O: FnMut(&[f32]) -> (f32, P) {
 
     let mut best_fit = fit[0];
     let mut best_idx = 0;
-    for idx in 1..DE_POP_SIZE {
+    for idx in 1..de_config.pop_size {
         if fit[idx] < best_fit {
             best_fit = fit[idx];
             best_idx = idx;
