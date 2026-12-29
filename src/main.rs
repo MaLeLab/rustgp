@@ -4,20 +4,20 @@ static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 use std::fs::File;
 use anyhow::{Result, Context};
-use librustgp::nodes::NodeType;
-use librustgp::operations::{Variables};
-use librustgp::fitness::*;
+use rustgp::nodes::NodeType;
+use rustgp::operations::{Variables};
+use rustgp::fitness::*;
 use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 use crossterm::style::Stylize;
-use librustgp::dataset::{detect_separator, read_data_file};
-use librustgp::logger::CsvLogger;
-use librustgp::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
+use rustgp::dataset::{detect_separator, read_data_file};
+use rustgp::logger::CsvLogger;
+use rustgp::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
 use std::io::Write;
-use librustgp::{fit, footer, header, init_threads, surround};
-use librustgp::ui::{EmptyObserver, EvolutionNotifier, ProgressBarObserver, TuiObserver};
-use librustgp::utils::{b, k, v};
+use rustgp::{fit, footer, header, init_threads, surround};
+use rustgp::ui::{EmptyObserver, EvolutionNotifier, ProgressBarObserver, TuiObserver};
+use rustgp::utils::{b, k, v};
 
 fn parse_de_pop_size(s: &str) -> Result<usize, String> {
     let value = s.parse::<usize>().map_err(|e| e.to_string())?;
@@ -260,7 +260,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let validation = data[vrange[0]..=vrange[1]].to_vec();
 
     let seed = final_config.seed.unwrap_or_else(|| {
-        let random_seed = 12345u64;
+        let random_seed = Defaults::SEED;
         random_seed
     });
 

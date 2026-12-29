@@ -16,7 +16,7 @@ use rand::prelude::StdRng;
 use rand::SeedableRng;
 use crate::config::{Defaults, EvolutionParams};
 use crate::evolution::evolve;
-use crate::result::EvolutionResult;
+pub use crate::result::EvolutionResult;
 
 pub fn init_threads(cores: Option<usize>) -> Result<usize, Box<dyn std::error::Error>> {
     let available_cores = num_cpus::get();
@@ -33,7 +33,7 @@ pub fn init_threads(cores: Option<usize>) -> Result<usize, Box<dyn std::error::E
 
 pub fn fit(params: EvolutionParams, seed: Option<u64>, cache_size: Option<usize>) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
     let seed = seed.unwrap_or_else(|| {
-        let random_seed = 12345u64;
+        let random_seed = Defaults::SEED;
         random_seed
     });
 

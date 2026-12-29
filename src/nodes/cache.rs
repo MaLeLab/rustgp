@@ -47,17 +47,22 @@ impl EvalCache {
     }
 }
 
-#[test]
-fn cache_isolates_entries_and_statistics() {
-    let first = EvalCache::new(16);
-    let second = EvalCache::new(16);
-    let key = (EvaluationContext::Training, 1);
-    assert_eq!(first.hit_ratio(), 0.0);
-    first.insert(key, Array1::ones(1));
-    assert!(first.get(&key).is_some());
-    assert!(first.get(&(EvaluationContext::Validation, 1)).is_none());
-    assert!(second.get(&key).is_none());
-    assert_eq!(first.hit_ratio(), 50.0);
-    assert_eq!(second.hit_ratio(), 0.0);
-}
+#[cfg(test)] mod tests {
+    use ndarray::Array1;
+    use crate::nodes::{EvalCache, EvaluationContext};
 
+    #[test]
+    fn cache_isolates_entries_and_statistics() {
+        let first = EvalCache::new(16);
+        let second = EvalCache::new(16);
+        let key = (EvaluationContext::Training, 1);
+        assert_eq!(first.hit_ratio(), 0.0);
+        first.insert(key, Array1::ones(1));
+        assert!(first.get(&key).is_some());
+        assert!(first.get(&(EvaluationContext::Validation, 1)).is_none());
+        assert!(second.get(&key).is_none());
+        assert_eq!(first.hit_ratio(), 50.0);
+        assert_eq!(second.hit_ratio(), 0.0);
+    }
+
+}

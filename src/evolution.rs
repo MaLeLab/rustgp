@@ -26,6 +26,7 @@ pub fn evolve(
     mut rng: &mut StdRng,
     cache_size: usize,
 ) -> Result<EvolutionResult, Box<dyn std::error::Error>> {
+    let params = params.validate()?;
     let start_time = Instant::now();
     let cache = EvalCache::new(cache_size);
     params.notifier.notify(EvolutionEvent::PopulationInitStart {

@@ -13,6 +13,7 @@ impl Defaults {
     pub const POP: usize = 500;
     pub const GENERATIONS: usize = 200;
     pub const GENERATION_LOGGING_STEP: usize = 1;
+    pub const SEED: u64 = 12345;
     pub const CACHE_SIZE: usize = 10000;
     pub const OUTPUT_TYPE: &'static str = "progress";
     pub const HEADER: bool = false;
@@ -150,4 +151,14 @@ pub struct DifferentialEvolutionConfig {
     pub cross_prob: f32,
 }
 
+impl EvolutionParams {
+    pub fn validate(self: EvolutionParams) -> Result<EvolutionParams, Box<dyn std::error::Error>> {
+        if self.population_size == 0 ||
+            self.generation_logging_step == 0 ||
+            self.generations == 0 {
+            return Err("Population size, generation logging step, and generations must be greater than 0".into());
+        }
+        Ok(self)
+    }
+}
 
