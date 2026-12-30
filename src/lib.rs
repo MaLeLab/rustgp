@@ -137,6 +137,9 @@ fn run_fit(
     let de_f = final_config.de_f.unwrap_or(Defaults::DE_F);
     let de_cross_prob = final_config.de_cross_prob.unwrap_or(Defaults::DE_CROSS_PROB);
     let max_time = final_config.max_time;
+    let tournament_size = final_config.tournament_size.unwrap_or(Defaults::TOURNAMENT_SIZE);
+    let crossover_probability = final_config.crossover_probability.unwrap_or(Defaults::CROSSOVER_PROBABILITY);
+    let mutation_probability = final_config.mutation_probability.unwrap_or(Defaults::MUTATION_PROBABILITY);
 
     let fset = final_config.fset.as_ref().map(|set| parse_function_set(set)).transpose()?;
 
@@ -204,6 +207,9 @@ fn run_fit(
         optimize_probability,
         de_config,
         max_time,
+        tournament_size,
+        crossover_probability,
+        mutation_probability,
     };
 
     evolution_params.notifier = make_notifier(&evolution_params, &metrics, cores_to_use, seed, cache_size)?;
@@ -381,6 +387,9 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn Fitn
                 cross_prob: Defaults::DE_CROSS_PROB,
             },
             max_time: None,
+            tournament_size: Defaults::TOURNAMENT_SIZE,
+            crossover_probability: Defaults::CROSSOVER_PROBABILITY,
+            mutation_probability: Defaults::MUTATION_PROBABILITY,
         }
     }
 
@@ -497,6 +506,35 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn Fitn
         let n_vars = data[0].len() - 1;
         let result = run(&data, params(n_vars, 20, 2), 3).unwrap();
         assert!(result.predict(&[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn operator_defaults_preserve_original_thresholds() {
+        assert_eq!(Defaults::TOURNAMENT_SIZE, 7);
+        assert_eq!(Defaults::CROSSOVER_PROBABILITY.to_bits(), 0.8_f32.to_bits());
+        let threshold = Defaults::CROSSOVER_PROBABILITY + Defaults::MUTATION_PROBABILITY;
+        assert_eq!(threshold.to_bits(), 0.97_f32.to_bits());
+    }
+
+    #[test]
+    fn validate_operator_parameters() {
+        let check = |size, crossover, mutation| {
+            let mut p = params(1, 5, 2);
+            p.tournament_size = size;
+            p.crossover_probability = crossover;
+            p.mutation_probability = mutation;
+            p.validate().is_ok()
+        };
+        assert!(check(7, 0.8, 0.17));
+        assert!(check(1, 0.0, 0.0));
+        assert!(!check(0, 0.8, 0.17));
+        for invalid in [-0.1, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1.01] {
+            assert!(!check(1, invalid, 0.0));
+            assert!(!check(1, 0.0, invalid));
+        }
+        assert!(!check(1, 1.0, 0.0));
+        assert!(!check(1, 0.8, 0.2));
+        assert!(!check(1, 0.9, 0.2));
     }
 
     #[test]

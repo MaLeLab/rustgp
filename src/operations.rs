@@ -173,7 +173,6 @@ fn random_leaf(rng: &mut impl Rng, variables: &Variables) -> Node {
 
 fn create_node_from_type(node_type: NodeType, children: Vec<NodeBox>) -> Node {
     match node_type {
-        // Nodi binari - richiedono 2 figli
         NodeType::Sum => Node::Sum(children[0].clone(), children[1].clone()),
         NodeType::Sub => Node::Sub(children[0].clone(), children[1].clone()),
         NodeType::Mul => Node::Mul(children[0].clone(), children[1].clone()),
@@ -181,8 +180,7 @@ fn create_node_from_type(node_type: NodeType, children: Vec<NodeBox>) -> Node {
         NodeType::Pow => Node::Pow(children[0].clone(), children[1].clone()),
         NodeType::Min => Node::Min(children[0].clone(), children[1].clone()),
         NodeType::Max => Node::Max(children[0].clone(), children[1].clone()),
-
-        // Nodi unari - richiedono 1 figlio
+        
         NodeType::Cos => Node::Cos(children[0].clone()),
         NodeType::Sin => Node::Sin(children[0].clone()),
         NodeType::Exp => Node::Exp(children[0].clone()),

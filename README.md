@@ -152,6 +152,9 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--separator` | `-s` | Field separator character                            | Auto-detected |
 | `--pop`       | `-p` | Population size                                      | 500           |
 | `--generations` | `-g` | Number of generations                                | 200           |
+| `--tournament-size` | `-T` | Number of individuals selected for each tournament   | 7             |
+| `--cross-prob` |  | Probability of crossover                             | 0.8           |
+| `--mutation-prob` |  | Probability of mutation                              | 0.17          |
 | `--max-time`  |  | Maximum run duration in whole seconds                | None (unlimited) |
 | `--cores`     | `-c` | Number of CPU cores to use                           | All available |
 | `--seed`      |  | Random seed for reproducibility                      | 12345         |

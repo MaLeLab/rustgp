@@ -135,9 +135,11 @@ pub fn evolve(
 
         while new_population.len() < params.population_size {
             let what: f32 = rng.random();
-            if what < 0.8 {
-                let selected_first = tournament(&mut rng, params.population_size);
-                let selected_second = tournament(&mut rng, params.population_size);
+            let cross_prob_threshold = params.crossover_probability;
+            let mutation_prob_threshold  = params.crossover_probability + params.mutation_probability;
+            if what < cross_prob_threshold {
+                let selected_first = tournament(&mut rng, params.population_size, params.tournament_size);
+                let selected_second = tournament(&mut rng, params.population_size, params.tournament_size);
                 let mut first = population[selected_first].tree.clone();
                 let mut second = population[selected_second].tree.clone();
                 let (mut first_offspring, mut second_offspring) =
@@ -154,8 +156,8 @@ pub fn evolve(
                     }
                     new_population.push(new_individual(second_offspring, &params));
                 }
-            } else if what < 0.97 {
-                let selected = tournament(&mut rng, params.population_size);
+            } else if what < mutation_prob_threshold {
+                let selected = tournament(&mut rng, params.population_size, params.tournament_size);
                 let mut individual = population[selected].tree.clone();
                 individual = mutate(&mut rng, &mut individual, &params.variables, params.fset.as_deref(), params.max_depth, params.depth_wise_sampling);
                 if is_new(&individual, &mut seen_hashes) {
@@ -380,10 +382,10 @@ fn apply_permutation(items: &mut Vec<Individual>, order: &[usize]) {
 }
 
 
-fn tournament(rng: &mut impl Rng, pop_size: usize) -> usize {
+fn tournament(rng: &mut impl Rng, pop_size: usize, tournament_size: usize) -> usize {
     assert!(pop_size > 0);
 
-    let nums = sample(rng, pop_size, min(7,pop_size));
+    let nums = sample(rng, pop_size, min(tournament_size,pop_size));
     let selected = nums.iter().min().unwrap();
     selected
 }

@@ -108,8 +108,13 @@ struct Args {
     de_cross_prob: Option<f32>,
     #[arg(long, value_parser = parse_duration, help = "Maximum execution time in seconds")]
     max_time: Option<Duration>,
+    #[arg(short = 'T', long, help = "Tournament size, capped at population size (default: 7)")]
+    tournament_size: Option<usize>,
+    #[arg(long, help = "Crossover probability per draw (default: 0.8)")]
+    cross_prob: Option<f32>,
+    #[arg(long, help = "Mutation probability per draw (default: 0.17). The sum with --cross-prob must be below 1")]
+    mutation_prob: Option<f32>,
 }
-
 
 
 fn load_config_from_file(path: &PathBuf) -> Result<Config> {
@@ -161,6 +166,9 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         de_f: args.de_f.or(config.de_f),
         de_cross_prob: args.de_cross_prob.or(config.de_cross_prob),
         max_time: args.max_time.or(config.max_time),
+        tournament_size: args.tournament_size.or(config.tournament_size),
+        crossover_probability: args.cross_prob.or(config.crossover_probability),
+        mutation_probability: args.mutation_prob.or(config.mutation_probability),
     })
 
 }
@@ -261,6 +269,9 @@ fn print_summary(final_config: &Config, info: FitInfo<'_>) {
     println!("{}", surround!(k("  Initial min depth:"), v(params.init_min_depth.to_string())));
     println!("{}", surround!(k("  Initial max depth:"), v(params.init_max_depth.to_string())));
     println!("{}", surround!(k("  Max depth:"), v(params.max_depth.to_string())));
+    println!("{}", surround!(k("  Tournament size:"), v(params.tournament_size.to_string())));
+    println!("{}", surround!(k("  Crossover probability:"), v(params.crossover_probability.to_string())));
+    println!("{}", surround!(k("  Mutation probability:"), v(params.mutation_probability.to_string())));
     println!("{}", surround!(k("  Depth wise sampling:"), if params.depth_wise_sampling { "enabled".green() } else { "disabled".dark_grey() }));
     println!("{}", surround!(k("  Linear scaling:"), if params.linear_scaling { "enabled".green() } else { "disabled".dark_grey() }));
     println!("{}", surround!(k("  Log step:"), v(params.generation_logging_step.to_string())));
@@ -291,4 +302,21 @@ fn print_summary(final_config: &Config, info: FitInfo<'_>) {
     }
     println!("{}", b(&footer!()));
     println!();
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    #[test]
+    fn target_and_tournament_have_distinct_flags() {
+        let args = Args::try_parse_from([
+            "rustgp", "-t", "2", "-T", "3", "--cross-prob", "0.5", "--mutation-prob", "0.25",
+        ]).unwrap();
+        let config = merge_config_with_args(Config::default(), args).unwrap();
+        assert_eq!(config.target, Some(2));
+        assert_eq!(config.tournament_size, Some(3));
+        assert_eq!(config.crossover_probability, Some(0.5));
+        assert_eq!(config.mutation_probability, Some(0.25));
+    }
 }

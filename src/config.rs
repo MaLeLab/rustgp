@@ -33,6 +33,9 @@ impl Defaults {
     pub const DE_PERTURBATION: f32 = 0.8; // How big should be the initial perturbation to seed the population
     pub const DE_F: f32 = 0.8; // Differential weight
     pub const DE_CROSS_PROB: f32 = 0.5;
+    pub const TOURNAMENT_SIZE: usize = 7;
+    pub const CROSSOVER_PROBABILITY: f32 = 0.8;
+    pub const MUTATION_PROBABILITY: f32 = 0.17;
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -74,6 +77,9 @@ pub struct Config {
     pub de_f: Option<f32>,
     pub de_cross_prob: Option<f32>,
     pub max_time: Option<Duration>,
+    pub tournament_size: Option<usize>,
+    pub crossover_probability: Option<f32>,
+    pub mutation_probability: Option<f32>,
 }
 
 impl Default for Config {
@@ -116,6 +122,9 @@ impl Default for Config {
             de_f: Some(Defaults::DE_F),
             de_cross_prob: Some(Defaults::DE_CROSS_PROB),
             max_time: None,
+            tournament_size: Some(Defaults::TOURNAMENT_SIZE),
+            crossover_probability: Some(Defaults::CROSSOVER_PROBABILITY),
+            mutation_probability: Some(Defaults::MUTATION_PROBABILITY),
         }
     }
 }
@@ -142,6 +151,9 @@ pub struct EvolutionParams {
     pub optimize_probability: f32,
     pub de_config: DifferentialEvolutionConfig,
     pub max_time: Option<Duration>,
+    pub tournament_size: usize,
+    pub crossover_probability: f32,
+    pub mutation_probability: f32,
 }
 
 pub struct DifferentialEvolutionConfig {
@@ -158,6 +170,20 @@ impl EvolutionParams {
             self.generation_logging_step == 0 ||
             self.generations == 0 {
             return Err("Population size, generation logging step, and generations must be greater than 0".into());
+        }
+        if self.tournament_size == 0 {
+            return Err("Tournament size must be greater than 0".into());
+        }
+        for (name, value) in [
+            ("crossover_probability", self.crossover_probability),
+            ("mutation_probability", self.mutation_probability),
+        ] {
+            if !(0.0..=1.0).contains(&value) {
+                return Err(format!("{name} must be finite and in [0, 1]").into());
+            }
+        }
+        if self.crossover_probability + self.mutation_probability >= 1.0 {
+            return Err("Crossover and mutation probabilities must sum to less than 1".into());
         }
         Ok(self)
     }
