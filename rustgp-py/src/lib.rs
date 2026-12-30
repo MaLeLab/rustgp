@@ -29,6 +29,27 @@ impl Model {
         self.inner.fitness().to_vec()
     }
 
+    /// Why the evolution loop stopped.
+    #[getter]
+    fn termination_reason(&self) -> &'static str {
+        match self.inner.termination_reason() {
+          rustgp::TerminationReason::MaxTime => "max_time",
+            rustgp::TerminationReason::MaxGenerations => "max_generations",
+        }
+   }
+
+   #[getter]
+   fn generations_completed(&self) -> usize {
+        self.inner.generations_completed()
+    }
+
+    /// Wall time of evolution, in seconds.
+
+    #[getter]
+    fn elapsed(&self) -> f64 {
+        self.inner.elapsed().as_secs_f64()
+    }
+
     /// Feature names used during training, if any.
     #[getter]
     fn feature_names(&self) -> Option<Vec<String>> {

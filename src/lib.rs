@@ -25,7 +25,7 @@ use crate::fitness::*;
 use crate::nodes::{EvalCache, EvaluationContext, Node, NodeType, VectorizedEval};
 use crate::nodes::core::HashMemo;
 use crate::nodes::vectorized::vectorize_data;
-pub use crate::result::EvolutionResult;
+pub use crate::result::{EvolutionResult, TerminationReason};
 
 
 pub struct FitInfo<'a> {
@@ -281,7 +281,7 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
 
 const FITNESS_NAMES: &[&str] = &[
     "default", "mse", "mae", "rsquared", "r2", "mse_length", "mse_nodes",
-    "mse_depth", "mae_length", "mae_length", "mae_nodes", "r2_length", "r2_nodes",
+    "mse_depth", "mae_length", "mae_depth", "mae_nodes", "r2_length", "r2_nodes",
     "r2_depth", "r2_length_depth", "ac", "ac_length", "ac_nodes", "ac_depth",
 ];
 

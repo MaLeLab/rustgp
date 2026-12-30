@@ -1,7 +1,6 @@
 #![cfg(feature = "simd")]
 use crate::nodes::{count_nodes, Node};
 use wide::f32x8;
-use crate::fitness::{MAEDepthFitness, MAENodesFitness, MSEDepthFitness, RSquaredDepthFitness};
 
 pub trait FitnessFunction: Send + Sync {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32>;
@@ -19,7 +18,7 @@ pub struct MAEDepthFitness;
 pub struct RSquaredFitness;
 pub struct RSquaredLengthFitness;
 pub struct RSquaredNodesFitness;
-pub struct RSquaredEDepthFitness;
+pub struct RSquaredDepthFitness;
 pub struct RSquaredLengthDepthFitness;
 pub struct AbsCorrFitness;
 pub struct AbsCorrLengthFitness;

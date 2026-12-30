@@ -71,3 +71,18 @@ def test_sklearn_integration(data):
     est = clone(SymbolicRegressor(**SMALL))
     scores = cross_val_score(est, X, y, cv=3)
     assert scores.shape == (3,)
+
+@pytest.mark.parametrize("seconds", [0, np.int64(0), None, 3600])
+def test_max_time(data, seconds):
+    X, y = data
+    model = clone(SymbolicRegressor(**SMALL, max_time=seconds)).fit(X, y)
+    assert model.termination_reason_ == ("max_time" if seconds == 0 else "max_generations")
+    assert model.generations_completed_ == (0 if seconds == 0 else SMALL["generations"])
+    assert model.elapsed_ >= 0
+    assert np.isfinite(model.predict(X)).all()
+
+
+@pytest.mark.parametrize("seconds", [-1, 0.5, True, 2**64, "1h"])
+def test_invalid_max_time(data, seconds):
+    with pytest.raises(ValueError, match="max_time"):
+        SymbolicRegressor(**SMALL, max_time=seconds).fit(*data)

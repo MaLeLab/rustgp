@@ -66,7 +66,7 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --max-time
 
 ### Advanced Examples
 ```bash
-# Evolution with custom parameters, optimized cache and default fitness (mse_depth)
+# Evolution with custom parameters, optimized cache and default fitness (mse_nodes)
 cargo run -- \
   --dataset experiments/housing.csv \
   --variables 0,1,2,3,4 \
@@ -154,7 +154,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--range`     | `-r` | Training data range `start:end`, both ends inclusive | All data      |
 | `--validation` | `-w` | Validation data range `start:end`, both ends inclusive | All data    |
 | `--fset`      | `-f` | Custom function set (comma-separated)                | All functions |
-| `--fitness`   |  | Fitness function type                                | mse_depth     |
+| `--fitness`   |  | Fitness function type                                | mse_nodes     |
 | `--cache-size` |  | Maximum number of entries in the expression cache    | 10000         |
 | `--output-type` |  | Output mode: progress, tui, empty                    | progress      |
 | `--pstdout`   |  | Show progress bar on stdout                          | false         |
@@ -202,7 +202,7 @@ and a perfect fit scores 0. Non-finite results are mapped to infinity.
 - `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
 - `rsquared`, `r2` - **R-squared** - Coefficient of determination, returned as `1 - r²`
 - `mse_length` - **Mean Squared Error and Length** - Multi-objective combining MSE and individual length
-- `mse_depth` - **Mean Squared Error and Depth** - Multi-objective combining MSE and individual length
+- `mse_depth` - **Mean Squared Error and Depth** - Multi-objective combining MSE and tree depth
 - `mae_length` - **Mean Absolute Error and Length** - Multi-objective combining MAE and individual length
 - `mae_nodes` - **Mean Absolute Error and Node Count** - Multi-objective combining MAE and the number of nodes
 - `mae_depth` - **Mean Absolute Error and Depth** - Multi-objective combining MAE and tree depth
@@ -529,8 +529,11 @@ result = "results.json"         # JSON file for saving the best individual
 ```
 
 In Rust, set `Config.max_time` to `Some(std::time::Duration::from_secs(60))`.
-Python configuration mappings use the serialized duration form shown above
-(`secs` and `nanos`); omit `max_time` for no limit.
+In Python, pass whole seconds to `SymbolicRegressor(max_time=60)`. The default
+`None` disables the limit. Zero stops after initialization. The low-level
+`_core.fit` accepts a mapping with `secs` and `nanos`. The fitted estimator
+exposes `termination_reason_`, `generations_completed_` and `elapsed_` (seconds).
+The estimator defaults to `mse_depth`. Use `fitness="mse_nodes"` for the CLI default.
 
 ### Using Configuration Files
 ```bash

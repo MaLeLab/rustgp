@@ -58,7 +58,7 @@ struct Args {
     validation: Option<Vec<usize>>,
     #[arg(short = 'f', long, value_delimiter = ',', help = "Custom function set (e.g.: sum,mul,sin,cos)")]
     fset: Option<Vec<String>>,
-    #[arg(long, help = "Fitness function type: default, mse, mae, rsquared, r2, mse_length, mse_depth, mae_length, r2_length_depth, ac, ac_length (default: mse_depth)")]
+    #[arg(long, help = "Fitness function type: mse, mae, r2 or ac, optionally suffixed with _length, _nodes or _depth. Also r2_length_depth, rsquared and default (default: mse_nodes)")]
     fitness: Option<String>,
     #[arg(long, value_delimiter = ',', help = "Validation metrics, comma-separated; same values accepted by --fitness (default: mse)")]
     val_metrics: Option<Vec<String>>,

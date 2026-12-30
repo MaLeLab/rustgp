@@ -30,8 +30,8 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
     function_set : list of str or None, default=None
         E.g. ``["add", "mul", "sin"]``; ``None`` uses the full set.
     fitness : str, default="mse_depth"
-        One of: mse, mae, r2, mse_length, mse_depth, mae_length,
-        r2_length_depth, ac, ac_length.
+        mse, mae, r2 or ac, optionally suffixed by _length, _nodes or
+        _depth. Also accepts r2_length_depth, rsquared and default (mse_nodes).
     max_depth : int, default=15
     linear_scaling : bool, default=False
     optimize_constants : bool, default=False
@@ -41,6 +41,9 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
         other negative values follow the joblib convention.
     random_state : int, RandomState or None, default=None
         ``None`` gives a different run each time.
+    max_time : int or None, default=None
+        Evolution time limit in whole seconds, checked between generations.
+        Zero returns the best initial individual. None disables the limit.
     """
 
     def __init__(self, population_size=500, generations=200, function_set=None,
@@ -90,6 +93,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
             cache_size=self.cache_size,
             cores=self._cores(),
             seed=self._seed(),
+            max_time=self._duration(),
         )
         return self
 
@@ -109,6 +113,32 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
         """Training fitness of the fitted model."""
         check_is_fitted(self)
         return self.model_.fitness
+
+    @property
+    def termination_reason_(self):
+        """Reason for termination."""
+        check_is_fitted(self)
+        return self.model_.termination_reason
+
+    @property
+    def generations_completed_(self):
+        """Number of generations completed."""
+        check_is_fitted(self)
+        return self.model_.generations_completed
+
+    @property
+    def elapsed_(self):
+        """Training elpased time."""
+        check_is_fitted(self)
+        return self.model_.elapsed
+
+    def _duration(self):
+        t = self.max_time
+        if t is None:
+            return None
+        if isinstance(t, bool) or not isinstance(t, (int, np.integer)) or not 0 <= int(t) < 2 ** 64:
+             raise ValueError("max_time must be None or a non-negative integer in seconds (u64)")
+        return {"secs": int(t), "nanos": 0}
 
     def _cores(self):
         n = self.n_jobs
