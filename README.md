@@ -60,6 +60,8 @@ cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --val-metrics mse,mae
 # Age-based population management
 cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --age-limit 10
+# Maximum run duration in seconds
+cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --max-time 60
 ```
 
 ### Advanced Examples
@@ -146,6 +148,7 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 | `--separator` | `-s` | Field separator character                            | Auto-detected |
 | `--pop`       | `-p` | Population size                                      | 500           |
 | `--generations` | `-g` | Number of generations                                | 200           |
+| `--max-time`  |  | Maximum run duration in whole seconds                | None (unlimited) |
 | `--cores`     | `-c` | Number of CPU cores to use                           | All available |
 | `--seed`      |  | Random seed for reproducibility                      | 12345         |
 | `--range`     | `-r` | Training data range `start:end`, both ends inclusive | All data      |
@@ -179,6 +182,11 @@ cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-pro
 Note on `--range` / `--validation`: both bounds are **inclusive** and `end` must be
 strictly less than the number of data rows, so a 1000-row dataset accepts at most
 `--range 0:999`. Training and validation ranges are independent and may overlap.
+
+`--max-time` accepts a non-negative whole number of seconds. The time limit includes
+initialization and is checked between generations, so initialization and a generation
+already in progress are allowed to finish; the run may therefore exceed the limit.
+Omit the option for no time limit.
 
 ### Fitness Function Options
 The `--fitness` parameter allows you to select different fitness evaluation methods.
@@ -484,6 +492,7 @@ separator = ","         # Field separator
 # Evolution parameters
 pop = 1000              # Population size
 generations = 500       # Number of generations
+max_time = { secs = 60, nanos = 0 } # Optional maximum duration (60 seconds)
 cores = 4               # CPU cores to use
 seed = 42               # Seed for reproducibility
 
@@ -510,6 +519,10 @@ csv_output = "results.csv"
 csv_metrics = ["best_fitness", "diversity", "generation_time"]
 result = "results.json"         # JSON file for saving the best individual
 ```
+
+In Rust, set `Config.max_time` to `Some(std::time::Duration::from_secs(60))`.
+Python configuration mappings use the serialized duration form shown above
+(`secs` and `nanos`); omit `max_time` for no limit.
 
 ### Using Configuration Files
 ```bash

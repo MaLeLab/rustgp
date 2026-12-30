@@ -135,6 +135,7 @@ fn run_fit(
     let de_perturbation = final_config.de_perturbation.unwrap_or(Defaults::DE_PERTURBATION);
     let de_f = final_config.de_f.unwrap_or(Defaults::DE_F);
     let de_cross_prob = final_config.de_cross_prob.unwrap_or(Defaults::DE_CROSS_PROB);
+    let max_time = final_config.max_time;
 
     let fset = final_config.fset.as_ref().map(|set| parse_function_set(set)).transpose()?;
 
@@ -201,6 +202,7 @@ fn run_fit(
         optimize_constants,
         optimize_probability,
         de_config,
+        max_time,
     };
 
     evolution_params.notifier = make_notifier(&evolution_params, &metrics, cores_to_use, seed, cache_size)?;
@@ -368,6 +370,7 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn Fitn
                 f: Defaults::DE_F,
                 cross_prob: Defaults::DE_CROSS_PROB,
             },
+            max_time: None,
         }
     }
 

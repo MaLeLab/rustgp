@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use crate::result::TerminationReason;
 
 #[derive(Debug, Clone)]
 pub enum EvolutionEvent {
@@ -26,6 +27,8 @@ pub enum EvolutionEvent {
         best_individual: String,
         total_elapsed: std::time::Duration,
         best_individual_simp: String,
+        termination_reason: TerminationReason,
+        generations_completed: usize,
     },
 }
 

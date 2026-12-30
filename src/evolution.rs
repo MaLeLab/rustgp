@@ -1,4 +1,4 @@
-use crate::result::EvolutionResult;
+use crate::result::{EvolutionResult, TerminationReason};
 use std::cmp::min;
 use crate::nodes::{Coefficients, Individual};
 use crate::fitness::FitnessFunction;
@@ -97,8 +97,15 @@ pub fn evolve(
         total_generations: params.generations,
     });
 
+    let mut termination_reason = TerminationReason::MaxGenerations;
+    let mut generations_completed = 0;
 
     for generation in 0..params.generations {
+        if params.max_time.is_some_and(|t| start_time.elapsed() >= t) {
+            termination_reason = TerminationReason::MaxTime;
+            break;
+        }
+
         let gen_start = Instant::now();
         let best_fitness = population[0].fitness.clone().expect("No fitness found for best individual");
         let best_descr = scaled_tree(population[0].tree.clone(), population[0].coefficients).describe();
@@ -227,6 +234,7 @@ pub fn evolve(
             // Keep the best individual TTL preserved
             population[0].ttl = params.age_limit;
         }
+        generations_completed += 1;
     }
 
     let mut best_individual = population[0].tree.clone();
@@ -257,12 +265,17 @@ pub fn evolve(
     let best_simp = simplify_individual(&best_individual);
     let best_simp_str = best_simp.describe();
 
+    let elapsed = start_time.elapsed();
+
     let result = EvolutionResult {
         feature_count: training_data.ncols(),
         feature_names: params.variables.names,
         best: best_simp_str.clone(),
         fitness: best_fitness.clone(),
         tree: best_individual.clone(),
+        termination_reason,
+        generations_completed,
+        elapsed,
     };
 
     params.notifier.notify(EvolutionEvent::EvolutionComplete {
@@ -272,6 +285,8 @@ pub fn evolve(
         best_individual: best_individual.describe(),
         total_elapsed: start_time.elapsed(),
         best_individual_simp: best_simp_str,
+        termination_reason,
+        generations_completed,
     });
 
     Ok(result)

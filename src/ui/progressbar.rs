@@ -71,6 +71,9 @@ impl EvolutionObserver for ProgressBarObserver {
                     best_individual,
                     total_elapsed,
                     best_individual_simp: _,
+                    termination_reason: _,
+                    generations_completed: _
+
                 } => {
                     println!("\n=== FINAL RESULTS ===");
                     println!(
@@ -155,6 +158,8 @@ impl EvolutionObserver for ProgressBarObserver {
                 best_individual,
                 total_elapsed,
                 best_individual_simp,
+                termination_reason: _,
+                generations_completed: _
             } => {
                 if let Some(pb) = self.evolution_pb.lock().unwrap().as_ref() {
                     pb.finish_with_message("Evolution completed!");

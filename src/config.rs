@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use crate::fitness::FitnessFunction;
 use crate::logger::CsvLogger;
@@ -72,6 +73,7 @@ pub struct Config {
     pub de_perturbation: Option<f32>,
     pub de_f: Option<f32>,
     pub de_cross_prob: Option<f32>,
+    pub max_time: Option<Duration>,
 }
 
 impl Default for Config {
@@ -113,6 +115,7 @@ impl Default for Config {
             de_perturbation: Some(Defaults::DE_PERTURBATION),
             de_f: Some(Defaults::DE_F),
             de_cross_prob: Some(Defaults::DE_CROSS_PROB),
+            max_time: None,
         }
     }
 }
@@ -138,6 +141,7 @@ pub struct EvolutionParams {
     pub optimize_constants: bool,
     pub optimize_probability: f32,
     pub de_config: DifferentialEvolutionConfig,
+    pub max_time: Option<Duration>,
 }
 
 pub struct DifferentialEvolutionConfig {

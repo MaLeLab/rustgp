@@ -46,7 +46,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
     def __init__(self, population_size=500, generations=200, function_set=None,
                  fitness="mse_depth", max_depth=15, linear_scaling=False,
                  optimize_constants=False, cache_size=10000, n_jobs=None,
-                 random_state=None):
+                 random_state=None, max_time=None):
         self.population_size = population_size
         self.generations = generations
         self.function_set = function_set
@@ -57,6 +57,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
         self.cache_size = cache_size
         self.n_jobs = n_jobs
         self.random_state = random_state
+        self.max_time = max_time
 
     def fit(self, X, y, eval_set=None):
         """Evolve a model on (X, y).

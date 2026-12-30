@@ -233,6 +233,8 @@ impl EvolutionObserver for TuiObserver {
                 final_diversity: _,
                 total_elapsed,
                 best_individual_simp: _,
+                termination_reason: _,
+                generations_completed: _
             } => {
                 // Update with final best individual
                 *self.best_individual.lock().unwrap() = best_individual.clone();

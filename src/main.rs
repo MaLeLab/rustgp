@@ -10,6 +10,7 @@ use rustgp::ui::{EvolutionNotifier, ProgressBarObserver, TuiObserver};
 use rustgp::utils::{b, k, v};
 use crossterm::style::Stylize;
 use std::sync::Arc;
+use std::time::Duration;
 
 fn parse_de_pop_size(s: &str) -> Result<usize, String> {
     let value = s.parse::<usize>().map_err(|e| e.to_string())?;
@@ -19,6 +20,12 @@ fn parse_de_pop_size(s: &str) -> Result<usize, String> {
     }
 
     Ok(value)
+}
+
+fn parse_duration(s: &str) -> Result<Duration, String> {
+    s.parse::<u64>()
+        .map(Duration::from_secs)
+        .map_err(|e| e.to_string())
 }
 
 #[derive(Parser)]
@@ -99,6 +106,8 @@ struct Args {
     de_f: Option<f32>,
     #[arg(long, help = "Cross probability for DE constant optimization (default: 0.5)")]
     de_cross_prob: Option<f32>,
+    #[arg(long, value_parser = parse_duration, help = "Maximum execution time in seconds")]
+    max_time: Option<Duration>,
 }
 
 
@@ -151,6 +160,7 @@ fn merge_config_with_args(config: Config, args: Args) -> Result<Config> {
         de_perturbation: args.de_perturbation.or(config.de_perturbation),
         de_f: args.de_f.or(config.de_f),
         de_cross_prob: args.de_cross_prob.or(config.de_cross_prob),
+        max_time: args.max_time.or(config.max_time),
     })
 
 }
