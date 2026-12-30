@@ -128,7 +128,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
 
     @property
     def elapsed_(self):
-        """Training elpased time."""
+        """Training elapsed time."""
         check_is_fitted(self)
         return self.model_.elapsed
 
@@ -137,7 +137,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
         if t is None:
             return None
         if isinstance(t, bool) or not isinstance(t, (int, np.integer)) or not 0 <= int(t) < 2 ** 64:
-             raise ValueError("max_time must be None or a non-negative integer in seconds (u64)")
+            raise ValueError("max_time must be None or a non-negative integer in seconds (u64)")
         return {"secs": int(t), "nanos": 0}
 
     def _cores(self):

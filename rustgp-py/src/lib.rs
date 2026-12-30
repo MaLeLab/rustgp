@@ -33,13 +33,13 @@ impl Model {
     #[getter]
     fn termination_reason(&self) -> &'static str {
         match self.inner.termination_reason() {
-          rustgp::TerminationReason::MaxTime => "max_time",
+            rustgp::TerminationReason::MaxTime => "max_time",
             rustgp::TerminationReason::MaxGenerations => "max_generations",
         }
-   }
+    }
 
-   #[getter]
-   fn generations_completed(&self) -> usize {
+    #[getter]
+    fn generations_completed(&self) -> usize {
         self.inner.generations_completed()
     }
 
@@ -96,7 +96,11 @@ fn fit(
     let eval = match (eval_x, eval_y) {
         (Some(a), Some(b)) => Some((to_rows(a.as_array()), b.as_array().to_vec())),
         (None, None) => None,
-        _ => return Err(PyValueError::new_err("eval_x and eval_y must be given together")),
+        _ => {
+            return Err(PyValueError::new_err(
+                "eval_x and eval_y must be given together",
+            ));
+        }
     };
     let inner = py
         .detach(|| {
@@ -108,7 +112,7 @@ fn fit(
                 &config,
                 EvolutionNotifier::new(),
             )
-                .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())
         })
         .map_err(PyValueError::new_err)?;
     Ok(Model { inner })
