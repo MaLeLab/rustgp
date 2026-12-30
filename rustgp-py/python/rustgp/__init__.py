@@ -48,7 +48,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
     """
 
     def __init__(self, population_size=500, generations=200, function_set=None,
-                 fitness="mse_depth", max_depth=15, linear_scaling=False,
+                 fitness="mse_nodes", max_depth=15, linear_scaling=False,
                  optimize_constants=False, cache_size=10000, n_jobs=None,
                  random_state=None, max_time=None):
         self.population_size = population_size

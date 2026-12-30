@@ -15,5 +15,4 @@ numpy = "0.30"
 pythonize = "0.30"
 
 [features]
-default = ["simd"]
 simd = ["rustgp/simd"]

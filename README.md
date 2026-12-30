@@ -17,6 +17,7 @@
 - Caching for optimization
 - Robust error handling
 - Vectorized batch evaluation (32-bit floating point `f32`)
+- Optional [SIMD fitness evaluation](#simd-fitness-evaluation) for the CLI and Python bindings
 - Modular UI framework - Observer-based progress tracking with multiple output modes
 - Terminal User Interface (TUI)—Interactive real-time evolution monitoring
 - CSV logging for evolution metrics tracking
@@ -33,9 +34,12 @@
 The genetic programming application can be run from the command line with various options to customize the evolution process.
 
 ### Basic Usage
+
+The default build has the optional `simd` feature disabled. See [SIMD Fitness Evaluation](#simd-fitness-evaluation) to enable it.
+
 ```bash
-# Build the release binary with native CPU optimizations (recommended for maximum performance)
-RUSTFLAGS="-C target-cpu=native" cargo build --release
+# Build the release binary with the default features
+cargo build --release
 # Example based on CSV dataset
 cargo run --release -- --dataset data.csv --variables 0,1,2 --target 3 --header
 # Example with TSV file (tab-separated)
@@ -426,7 +430,9 @@ cargo run -- \
 
 
 ### Performance Tuning
-For maximum computational throughput, compile and run in release mode with native host CPU target flags (`RUSTFLAGS="-C target-cpu=native"`). This enables LLVM to auto-vectorize and exploit the full native instruction set (e.g., AVX2, AVX-512, FMA, NEON) available on the host processor:
+For local benchmarks, use a release build. The examples below allow LLVM to
+use the host CPU's instruction set for optimizations such as auto-vectorization.
+To also enable explicit SIMD kernels, see [SIMD Fitness Evaluation](#simd-fitness-evaluation).
 
 ``` bash
 # High-performance configuration for large datasets with native CPU optimizations
@@ -452,7 +458,6 @@ RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
   --fset sum,mul
 ```
 
-Real runs should always use `--release` with `RUSTFLAGS="-C target-cpu=native"`; unoptimized debug builds are far slower for evolution.
 For batch and benchmark runs, add `--no-progress` or `--output-type empty`.
 
 ### TUI Mode Features
@@ -466,7 +471,7 @@ or `Esc` to stop the run; the TUI does not provide navigation between views.
 # Standard release build
 cargo build --release
 
-# Recommended release build with native CPU optimization (best performance)
+# Release build optimized for the build machine
 RUSTFLAGS="-C target-cpu=native" cargo build --release
 
 # Run in release mode with native optimizations
@@ -549,20 +554,69 @@ cargo run -- --config experiments/housing.toml --output-type tui
 
 ## SIMD Fitness Evaluation
 
-An optional SIMD implementation is available for fitness evaluation and may provide a modest speedup. To enable it, build and run in release mode with the `simd` feature and native CPU optimizations; this is most useful on CPUs that support AVX-512:
+The CLI and Python bindings both use the scalar implementation by default.
+Enable the `simd` Cargo feature at build time to use explicit SIMD operations
+for fitness evaluation and, when enabled, linear scaling. Each build is
+independent. Building the CLI with SIMD leaves the installed Python package
+unchanged.
+
+### CLI
+
+From the repository root, build the release binary with SIMD enabled:
 
 ```bash
-RUSTFLAGS="-C target-cpu=native" cargo run --release --features simd -- \
-  --dataset data.csv \
-  --variables 0,1,2 \
-  --target 3 \
-  --header
+cargo build --release --features simd
 ```
 
-The actual performance gain depends on the CPU, dataset, and workload, and is not guaranteed. Binaries built with `target-cpu=native` should only be run on compatible CPUs.
+If you use `cargo run`, pass the feature to Cargo before `--` on each run:
 
+```bash
+cargo run --release --features simd -- \
+  --dataset data.csv --variables 0,1,2 --target 3 --header
+```
 
-### Constant Optimization with Differential Evolution
+The standard startup summary shows `SIMD optimization: enabled` for SIMD builds.
+
+### Python
+
+Activate your [Python environment](#python-usage) and run this command from
+the repository root. The `rustgp/simd` syntax enables the feature on the
+Rust library used by the Python extension.
+
+```bash
+MATURIN_PEP517_ARGS="--features rustgp/simd" \
+  python -m pip install --no-cache-dir ./rustgp-py
+```
+
+For development with Maturin installed, you can instead run:
+
+```bash
+cd rustgp-py
+maturin develop --release --features rustgp/simd
+```
+
+Restart any running Python interpreter or notebook kernel after rebuilding.
+Use `SymbolicRegressor` as usual. To switch back to the default implementation,
+repeat the build without the feature flag.
+
+### CPU optimizations and reproducibility
+
+`RUSTFLAGS="-C target-cpu=native"` lets the compiler use the build machine's
+CPU instructions. It is independent of the `simd` feature. You can combine
+both options by running the following command before the build:
+
+```bash
+export RUSTFLAGS="-C target-cpu=native"
+```
+
+Run native binaries and wheels only on compatible CPUs.
+
+Speedups depend on the CPU, dataset, and workload. SIMD reductions can change
+floating-point rounding and, in turn, which individuals survive selection.
+For reproducible benchmarks, record the CPU, build flags, and SIMD setting
+alongside the random seed.
+
+## Constant Optimization with Differential Evolution
 
 Enable constant optimization with `--optimize-constants`; it uses Differential
 Evolution (DE), whose parameters can be adjusted with the `--de-*` options above.
@@ -624,6 +678,8 @@ python -m pip install ./rustgp-py
 ```
 
 The build uses `maturin` and installs NumPy and scikit-learn as dependencies.
+For a SIMD build, replace the last command with the pip command in
+[SIMD Fitness Evaluation](#simd-fitness-evaluation).
 
 ```python
 import numpy as np
@@ -666,7 +722,7 @@ exactly pinned versions.
 
 
 ## Performance
-- Optimal execution speed with `RUSTFLAGS="-C target-cpu=native" cargo run --release` leveraging host SIMD instruction sets (AVX2, AVX-512, FMA, NEON) for LLVM auto-vectorization
+- Optional [SIMD kernels](#simd-fitness-evaluation) for fitness evaluation and linear scaling
 - Utilizes all available CPU cores through Rayon parallelization
 - Vectorized batch evaluation using `ndarray` for high computational throughput
 - 32-bit floating-point (`f32`) precision for memory and cache efficiency
@@ -679,7 +735,7 @@ exactly pinned versions.
 
 ### ✅ Completed Features
 - ✔️ **Expression Cache** - Performance optimization with bounded caching
-- ✔️ **Vectorized Operations** - SIMD support when available
+- ✔️ **Vectorized Operations** - Optional SIMD support at build time
 - ✔️ **Multi-threading** - Full parallelization with Rayon
 - ✔️ **Population Diversity** - Metrics to monitor genetic diversity
 - ✔️ **Training/Validation Split** - Automatic data separation for validation
