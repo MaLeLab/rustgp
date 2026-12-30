@@ -18,6 +18,7 @@ except PackageNotFoundError:  # running from a source tree
 __all__ = ["SymbolicRegressor", "__version__"]
 
 _MAX_SEED = np.iinfo(np.int32).max
+SIMD_ENABLED = _core.SIMD_ENABLED
 
 
 class SymbolicRegressor(RegressorMixin, BaseEstimator):

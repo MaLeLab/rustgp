@@ -27,6 +27,7 @@ use crate::nodes::core::HashMemo;
 use crate::nodes::vectorized::vectorize_data;
 pub use crate::result::{EvolutionResult, TerminationReason};
 
+pub const SIMD_ENABLED: bool = cfg!(feature = "simd");
 
 pub struct FitInfo<'a> {
     pub params: &'a EvolutionParams,

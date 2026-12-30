@@ -13,3 +13,7 @@ rustgp = { path = ".." }
 pyo3 = { version = "0.30", features = ["abi3-py39"] }
 numpy = "0.30"
 pythonize = "0.30"
+
+[features]
+default = ["simd"]
+simd = ["rustgp/simd"]

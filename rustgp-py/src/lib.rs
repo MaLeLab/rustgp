@@ -126,5 +126,6 @@ fn to_rows(a: ArrayView2<'_, f32>) -> Vec<Vec<f32>> {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Model>()?;
     m.add_function(wrap_pyfunction!(fit, m)?)?;
+    m.add("SIMD_ENABLED", rustgp::SIMD_ENABLED)?;
     Ok(())
 }
