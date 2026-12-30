@@ -9,12 +9,20 @@ pub trait FitnessFunction: Send + Sync {
 pub struct MSEFitness;
 pub struct MSELengthFitness;
 pub struct MSENodesFitness;
+pub struct MSEDepthFitness;
 pub struct MAEFitness;
 pub struct MAELengthFitness;
+pub struct MAENodesFitness;
+pub struct MAEDepthFitness;
 pub struct RSquaredFitness;
+pub struct RSquaredLengthFitness;
+pub struct RSquaredNodesFitness;
+pub struct RSquaredDepthFitness;
 pub struct RSquaredLengthDepthFitness;
 pub struct AbsCorrFitness;
 pub struct AbsCorrLengthFitness;
+pub struct AbsCorrNodesFitness;
+pub struct AbsCorrDepthFitness;
 
 impl FitnessFunction for MSEFitness {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
@@ -59,6 +67,18 @@ impl FitnessFunction for MSENodesFitness {
     }
 }
 
+impl FitnessFunction for MSEDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let mse_fitness = MSEFitness;
+        let mut fitness = mse_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.depth() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
 impl FitnessFunction for MAEFitness {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
         let mut total_error = 0.0;
@@ -90,6 +110,29 @@ impl FitnessFunction for MAELengthFitness {
     }
 }
 
+impl FitnessFunction for MAENodesFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let mae_fitness = MAEFitness;
+        let mut fitness = mae_fitness.evaluate(predictions, targets, individual);
+        fitness.push(count_nodes(individual) as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for MAEDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let mae_fitness = MAEFitness;
+        let mut fitness = mae_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.depth() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
 
 impl FitnessFunction for RSquaredFitness {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
@@ -120,6 +163,42 @@ impl FitnessFunction for RSquaredFitness {
     }
     fn n_objectives(&self) -> usize {
         1
+    }
+}
+
+impl FitnessFunction for RSquaredLengthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let r_squared_fitness = RSquaredFitness;
+        let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.describe().len() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for RSquaredNodesFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let r_squared_fitness = RSquaredFitness;
+        let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
+        fitness.push(count_nodes(individual) as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for RSquaredDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let r_squared_fitness = RSquaredFitness;
+        let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.depth() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
     }
 }
 
@@ -183,6 +262,32 @@ impl FitnessFunction for AbsCorrLengthFitness {
         let abs_corr_fitness = AbsCorrFitness;
         let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
         result.push(individual.describe().len() as f32);
+        result
+    }
+
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for AbsCorrNodesFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let abs_corr_fitness = AbsCorrFitness;
+        let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
+        result.push(count_nodes(individual) as f32);
+        result
+    }
+
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for AbsCorrDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let abs_corr_fitness = AbsCorrFitness;
+        let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
+        result.push(individual.depth() as f32);
         result
     }
 

@@ -21,7 +21,7 @@ use crate::logger::CsvLogger;
 use crate::operations::Variables;
 use crate::ui::EvolutionNotifier;
 use crate::evolution::evolve;
-use crate::fitness::{AbsCorrFitness, AbsCorrLengthFitness, FitnessFunction, MAEFitness, MAELengthFitness, MSEFitness, MSELengthFitness, MSENodesFitness, RSquaredFitness, RSquaredLengthDepthFitness};
+use crate::fitness::*;
 use crate::nodes::{EvalCache, EvaluationContext, Node, NodeType, VectorizedEval};
 use crate::nodes::core::HashMemo;
 use crate::nodes::vectorized::vectorize_data;
@@ -280,21 +280,30 @@ fn parse_function_set(fset_strings: &[String]) -> Result<Vec<NodeType>, Box<dyn 
 }
 
 const FITNESS_NAMES: &[&str] = &[
-    "default", "mse", "mae", "rsquared", "r2", "mse_length", "mse_depth",
-    "mae_length", "r2_length_depth", "ac", "ac_length",
+    "default", "mse", "mae", "rsquared", "r2", "mse_length", "mse_nodes",
+    "mse_depth", "mae_length", "mae_length", "mae_nodes", "r2_length", "r2_nodes",
+    "r2_depth", "r2_length_depth", "ac", "ac_length", "ac_nodes", "ac_depth",
 ];
 
 fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn FitnessFunction>, Box<dyn std::error::Error>> {
     let fitness_function: Arc<dyn FitnessFunction> = match fitness_type.map(|s| s.to_lowercase()).as_deref() {
-        None | Some("default") | Some("mse_depth") => Arc::new(MSENodesFitness),
+        None | Some("default") | Some("mse_nodes") => Arc::new(MSENodesFitness),
         Some("mae") => Arc::new(MAEFitness),
         Some("mse") => Arc::new(MSEFitness),
         Some("rsquared") | Some("r2") => Arc::new(RSquaredFitness),
         Some("mse_length") => Arc::new(MSELengthFitness),
+        Some("mse_depth") => Arc::new(MSEDepthFitness),
         Some("mae_length") => Arc::new(MAELengthFitness),
+        Some("mae_nodes") => Arc::new(MAENodesFitness),
+        Some("mae_depth") => Arc::new(MAEDepthFitness),
+        Some("r2_length") => Arc::new(RSquaredLengthFitness),
+        Some("r2_nodes") => Arc::new(RSquaredNodesFitness),
+        Some("r2_depth") => Arc::new(RSquaredDepthFitness),
         Some("r2_length_depth") => Arc::new(RSquaredLengthDepthFitness),
         Some("ac") => Arc::new(AbsCorrFitness),
         Some("ac_length") => Arc::new(AbsCorrLengthFitness),
+        Some("ac_nodes") => Arc::new(AbsCorrNodesFitness),
+        Some("ac_depth") => Arc::new(AbsCorrDepthFitness),
         Some(other) => return Err(Box::from(anyhow::anyhow!(
             "Unrecognized fitness function: {}. Valid values for --fitness and --val-metrics: {}",
             other,

@@ -197,17 +197,25 @@ All fitness values are **minimized**, including the correlation-based and R² on
 and a perfect fit scores 0. Non-finite results are mapped to infinity.
 
 **Available Fitness Functions:**
-- `default`, `mse_depth` - **Mean Squared Error and Node Count** - Multi-objective combining MSE and the number of nodes. This is the default when `--fitness` is omitted
+- `default`, `mse_nodes` - **Mean Squared Error and Node Count** - Multi-objective combining MSE and the number of nodes. This is the default when `--fitness` is omitted
 - `mse` - **Mean Squared Error** - Standard MSE fitness (minimizes squared errors)
 - `mae` - **Mean Absolute Error** - MAE fitness (minimizes absolute errors, more robust to outliers)
 - `rsquared`, `r2` - **R-squared** - Coefficient of determination, returned as `1 - r²`
 - `mse_length` - **Mean Squared Error and Length** - Multi-objective combining MSE and individual length
+- `mse_depth` - **Mean Squared Error and Depth** - Multi-objective combining MSE and individual length
 - `mae_length` - **Mean Absolute Error and Length** - Multi-objective combining MAE and individual length
+- `mae_nodes` - **Mean Absolute Error and Node Count** - Multi-objective combining MAE and the number of nodes
+- `mae_depth` - **Mean Absolute Error and Depth** - Multi-objective combining MAE and tree depth
+- `r2_length` - **R-squared and Length** - Multi-objective combining R-squared and individual length
+- `r2_nodes` - **R-squared and Node Count** - Multi-objective combining R-squared and the number of nodes
+- `r2_depth` - **R-squared and Depth** - Multi-objective combining R-squared and tree depth
 - `r2_length_depth` - **R-squared, Length, and Depth** - Multi-objective combining R-squared, individual length, and tree depth
 - `ac` - **Absolute Correlation Fitness** - Measures the correlation between predictions and expected target
 - `ac_length` - **Absolute Correlation Fitness with Length** - Multi-objective combining AC and individual length
+- `ac_nodes` - **Absolute Correlation Fitness with Node Count** - Multi-objective combining AC and the number of nodes
+- `ac_depth` - **Absolute Correlation Fitness with Depth** - Multi-objective combining AC and tree depth
 
-Note that `mse_depth` counts tree nodes while the `_length` variants use the length of
+Note that `mse_nodes` counts tree nodes while the `_length` variants use the length of
 the printed expression, so their second objective is on a different scale.
 
 With `--linear-scaling`, the affine coefficients are fitted on the training data for

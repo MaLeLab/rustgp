@@ -1,6 +1,7 @@
 #![cfg(feature = "simd")]
 use crate::nodes::{count_nodes, Node};
 use wide::f32x8;
+use crate::fitness::{MAEDepthFitness, MAENodesFitness, MSEDepthFitness, RSquaredDepthFitness};
 
 pub trait FitnessFunction: Send + Sync {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32>;
@@ -10,12 +11,20 @@ pub trait FitnessFunction: Send + Sync {
 pub struct MSEFitness;
 pub struct MSELengthFitness;
 pub struct MSENodesFitness;
+pub struct MSEDepthFitness;
 pub struct MAEFitness;
 pub struct MAELengthFitness;
+pub struct MAENodesFitness;
+pub struct MAEDepthFitness;
 pub struct RSquaredFitness;
+pub struct RSquaredLengthFitness;
+pub struct RSquaredNodesFitness;
+pub struct RSquaredEDepthFitness;
 pub struct RSquaredLengthDepthFitness;
 pub struct AbsCorrFitness;
 pub struct AbsCorrLengthFitness;
+pub struct AbsCorrNodesFitness;
+pub struct AbsCorrDepthFitness;
 
 impl FitnessFunction for MSEFitness {
 
@@ -82,6 +91,18 @@ impl FitnessFunction for MSENodesFitness {
     }
 }
 
+impl FitnessFunction for MSEDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let mse_fitness = crate::fitness::MSEFitness;
+        let mut fitness = mse_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.depth() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
 impl FitnessFunction for MAEFitness {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {
         let len = predictions.len() as f32;
@@ -127,6 +148,30 @@ impl FitnessFunction for MAELengthFitness {
         let mae_fitness = MAEFitness;
         let mut fitness = mae_fitness.evaluate(predictions, targets, individual);
         fitness.push(individual.describe().len() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl crate::fitness::FitnessFunction for MAENodesFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let mae_fitness = crate::fitness::MAEFitness;
+        let mut fitness = mae_fitness.evaluate(predictions, targets, individual);
+        fitness.push(count_nodes(individual) as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl crate::fitness::FitnessFunction for MAEDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let mae_fitness = crate::fitness::MAEFitness;
+        let mut fitness = mae_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.depth() as f32);
         fitness
     }
     fn n_objectives(&self) -> usize {
@@ -210,6 +255,41 @@ impl FitnessFunction for RSquaredFitness {
     }
 }
 
+impl FitnessFunction for crate::fitness::RSquaredLengthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let r_squared_fitness = crate::fitness::RSquaredFitness;
+        let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.describe().len() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for crate::fitness::RSquaredNodesFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let r_squared_fitness = crate::fitness::RSquaredFitness;
+        let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
+        fitness.push(count_nodes(individual) as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl FitnessFunction for RSquaredDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let r_squared_fitness = crate::fitness::RSquaredFitness;
+        let mut fitness = r_squared_fitness.evaluate(predictions, targets, individual);
+        fitness.push(individual.depth() as f32);
+        fitness
+    }
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
 impl FitnessFunction for RSquaredLengthDepthFitness {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
         let r_squared_fitness = RSquaredFitness;
@@ -335,6 +415,32 @@ impl FitnessFunction for AbsCorrLengthFitness {
         let abs_corr_fitness = AbsCorrFitness;
         let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
         result.push(individual.describe().len() as f32);
+        result
+    }
+
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl crate::fitness::FitnessFunction for crate::fitness::AbsCorrNodesFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let abs_corr_fitness = crate::fitness::AbsCorrFitness;
+        let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
+        result.push(count_nodes(individual) as f32);
+        result
+    }
+
+    fn n_objectives(&self) -> usize {
+        2
+    }
+}
+
+impl crate::fitness::FitnessFunction for crate::fitness::AbsCorrDepthFitness {
+    fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32> {
+        let abs_corr_fitness = crate::fitness::AbsCorrFitness;
+        let mut result = abs_corr_fitness.evaluate(predictions, targets, individual);
+        result.push(individual.depth() as f32);
         result
     }
 
