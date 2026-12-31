@@ -138,7 +138,7 @@ pub struct Config {
     pub optimize_constants: Option<bool>,
     /// Per-individual probability of attempting constant tuning when enabled.
     pub optimize_probability: Option<f32>,
-    /// Number of candidate constant vectors. Use at least four to allow three distinct donors.
+    /// Number of candidate constant vectors. Must be at least five, even when tuning is disabled.
     pub de_pop_size: Option<usize>,
     /// Total trial vectors evaluated per optimization, in addition to the initial population.
     pub de_trials: Option<usize>,
@@ -265,7 +265,7 @@ pub struct EvolutionParams {
 /// with the original constants and perturbed copies, then tests one trial vector
 /// at a time.
 pub struct DifferentialEvolutionConfig {
-    /// Number of candidate vectors. Use at least four for the target and three distinct donors.
+    /// Number of candidate vectors. RustGP requires at least five.
     pub pop_size: usize,
     /// Number of trial vectors to evaluate after initialization, across all candidates.
     pub trials: usize,
@@ -277,15 +277,30 @@ pub struct DifferentialEvolutionConfig {
     pub cross_prob: f32,
 }
 
+impl DifferentialEvolutionConfig {
+    /// Checks the DE population size used by the library and command line.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `size` is less than five.
+    pub fn validate_pop_size(size: usize) -> Result<(), String> {
+        if size < 5 {
+            return Err(format!("de_pop_size must be at least 5, got {size}"));
+        }
+        Ok(())
+    }
+}
+
 impl EvolutionParams {
-    /// Checks population, generation, logging and parent selection settings.
+    /// Checks population, generation, logging, parent selection and DE settings.
     ///
     /// # Errors
     ///
     /// Rejects zero population size, generation count, logging interval or
     /// tournament size. Crossover and mutation probabilities must be finite,
-    /// nonnegative and have a sum strictly below one.
+    /// nonnegative and have a sum strictly below one. DE requires at least five candidates.
     pub(crate) fn validate(self) -> Result<EvolutionParams, Box<dyn std::error::Error + Send + Sync>> {
+        DifferentialEvolutionConfig::validate_pop_size(self.de_config.pop_size)?;
         if self.population_size == 0 ||
             self.generation_logging_step == 0 ||
             self.generations == 0 {

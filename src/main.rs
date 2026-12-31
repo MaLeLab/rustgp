@@ -16,10 +16,7 @@ use std::time::Duration;
 fn parse_de_pop_size(s: &str) -> Result<usize, String> {
     let value = s.parse::<usize>().map_err(|e| e.to_string())?;
 
-    if value < 5 {
-        return Err("Population size must be greater than 4".into());
-    }
-
+    rustgp::DifferentialEvolutionConfig::validate_pop_size(value)?;
     Ok(value)
 }
 

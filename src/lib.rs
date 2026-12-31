@@ -136,12 +136,11 @@ pub struct FitInfo<'a> {
 /// Returns an error for missing inputs, unreadable or malformed data, invalid
 /// row ranges, or settings rejected during setup. Errors from the observer
 /// factory, worker pool, CSV logger and evolution are propagated.
+/// A `de_pop_size` below five is rejected before the CSV log is opened.
 ///
 /// # Panics
 ///
-/// Panics if `init_min_depth` exceeds `init_max_depth`. When tuning constants,
-/// use at least four candidates. An empty optimizer population panics and
-/// a population of one to three cannot supply three distinct donors.
+/// Panics if `init_min_depth` exceeds `init_max_depth`.
 ///
 /// # Example
 ///
@@ -227,12 +226,12 @@ pub fn fit(
 ///
 /// Returns an error for empty data, zero features, inconsistent row widths,
 /// mismatched target or name counts, or a validation matrix of a different
-/// width. Configuration, worker pool and evolution errors are propagated.
+/// width. A `de_pop_size` below five is rejected even when tuning is disabled.
+/// Configuration, worker pool and evolution errors are propagated.
 ///
 /// # Panics
 ///
-/// Panics if `init_min_depth` exceeds `init_max_depth`. When optimizing
-/// constants, use at least four candidates as described in [`fit`].
+/// Panics if `init_min_depth` exceeds `init_max_depth`.
 ///
 /// # Example
 ///
@@ -304,6 +303,8 @@ fn run_fit(
     let optimize_constants = final_config.optimize_constants.unwrap_or(Defaults::OPTIMIZE_CONSTANTS);
     let optimize_probability = final_config.optimize_probability.unwrap_or(Defaults::OPTIMIZE_PROBABILITY);
     let de_pop_size = final_config.de_pop_size.unwrap_or(Defaults::DE_POP_SIZE);
+    // Reject invalid sizes before opening a CSV log or invoking the observer factory.
+    DifferentialEvolutionConfig::validate_pop_size(de_pop_size)?;
     let de_trials = final_config.de_trials.unwrap_or(Defaults::DE_TRIALS);
     let de_perturbation = final_config.de_perturbation.unwrap_or(Defaults::DE_PERTURBATION);
     let de_f = final_config.de_f.unwrap_or(Defaults::DE_F);
@@ -730,6 +731,59 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn Fitn
         assert!(!check(1, 1.0, 0.0));
         assert!(!check(1, 0.8, 0.2));
         assert!(!check(1, 0.9, 0.2));
+    }
+
+    #[test]
+    fn de_population_size_is_checked_before_evolution() {
+        for size in 0..=6 {
+            let mut p = params(1, 5, 2);
+            p.de_config.pop_size = size;
+            assert_eq!(p.validate().is_ok(), size >= 5);
+        }
+    }
+
+    #[test]
+    fn fit_data_checks_de_population_with_and_without_tuning() {
+        let x = [vec![0.0], vec![1.0], vec![2.0]];
+        let y = [1.0, 3.0, 5.0];
+        for enabled in [false, true] {
+            let mut config = crate::Config {
+                pop: Some(10),
+                generations: Some(1),
+                cores: Some(1),
+                optimize_constants: Some(enabled),
+                optimize_probability: Some(1.0),
+                fset: Some(vec!["sum".into(), "mul".into()]),
+                ..Default::default()
+            };
+            for size in [Some(0), Some(4), Some(5), None] {
+                config.de_pop_size = size;
+                let result = crate::fit_data(&x, &y, None, None, &config, EvolutionNotifier::new());
+                if matches!(size, Some(0 | 4)) {
+                    let err = result.err().expect("invalid DE population accepted");
+                    assert!(err.to_string().contains("de_pop_size"));
+                } else {
+                    result.unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fit_rejects_small_de_population_before_csv_and_observers() {
+        let config = crate::Config {
+            dataset: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/linear_scaling_test.csv").into()),
+            header: Some(true),
+            variables: Some(vec![0]),
+            target: Some(1),
+            de_pop_size: Some(4),
+            // Opening a directory as a CSV file would fail with an unrelated I/O error.
+            csv_output: Some(env!("CARGO_MANIFEST_DIR").into()),
+            ..Default::default()
+        };
+        let result = crate::fit(config, Some(&mut |_| panic!("unexpected observer setup")));
+        let err = result.err().expect("invalid DE population accepted");
+        assert!(err.to_string().contains("de_pop_size"));
     }
 
     #[test]
