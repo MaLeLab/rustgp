@@ -122,19 +122,8 @@ pub trait EvolutionObserver: Send + Sync {
 /// Cloning a notifier copies its list of shared observers. Subsequent
 /// registrations affect only the notifier on which they are made.
 ///
-/// # Example
-///
-/// Register the built-in progress display before calling [`crate::fit_data`].
-/// To run silently, pass an empty notifier instead.
-///
-/// ```
-/// use rustgp::ui::{EvolutionNotifier, ProgressBarObserver};
-/// use std::sync::Arc;
-///
-/// let mut notifier = EvolutionNotifier::new();
-/// let progress = ProgressBarObserver::new(false, false);
-/// notifier.add_observer(Arc::new(progress));
-/// ```
+/// Use [`Self::new`] for a silent run. See [`EvolutionObserver`] for a
+/// custom observer that works with the default features.
 #[derive(Clone)]
 pub struct EvolutionNotifier {
     observers: Vec<Arc<dyn EvolutionObserver>>,

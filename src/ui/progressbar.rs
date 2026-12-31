@@ -4,9 +4,24 @@ use std::sync::{Arc, Mutex};
 use crossterm::style::Stylize;
 use crate::ui::{EvolutionEvent, EvolutionObserver};
 use crate::{footer, header, surround};
-use crate::utils::{b, format_fitness_value, k, v};
+use crate::logger::format_fitness_value;
+use crate::utils::{b, k, v};
 
 /// Displays population initialization, evolution progress and a final summary.
+///
+/// # Example
+///
+/// Register the built-in progress display before calling [`crate::fit_data`].
+/// To run silently, pass an empty notifier instead.
+///
+/// ```
+/// use rustgp::ui::{EvolutionNotifier, ProgressBarObserver};
+/// use std::sync::Arc;
+///
+/// let mut notifier = EvolutionNotifier::new();
+/// let progress = ProgressBarObserver::new(false, false);
+/// notifier.add_observer(Arc::new(progress));
+/// ```
 pub struct ProgressBarObserver {
     no_progress: bool,
     stdout: bool,

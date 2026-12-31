@@ -232,7 +232,9 @@ fn print_summary(final_config: &Config, info: FitInfo<'_>) {
     println!("{}", fset_output);
     println!("{}", surround!(k("Reading file:"), v(dataset.display().to_string())));
     println!("{}", surround!(&b("")));
-    println!("{}", output_dataset);
+    for line in output_dataset.lines() {
+        println!("{}", surround!(v(line.to_owned())));
+    }
     let separator_str = match separator {
         '\t' => "TAB".to_string(),
         ',' => "COMMA".to_string(),

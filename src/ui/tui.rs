@@ -1,5 +1,5 @@
 use crate::ui::{EvolutionEvent, EvolutionObserver};
-use crate::utils::format_fitness_value;
+use crate::logger::format_fitness_value;
 use anyhow::Result;
 use crossterm::{
     event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode},

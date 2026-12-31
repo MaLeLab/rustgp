@@ -38,8 +38,20 @@
 //! With [`fit`], set both [`config::Config::range`] and
 //! [`config::Config::validation`] to reserve a holdout set. Each omitted range
 //! defaults to the entire file. Validation scores do not affect selection.
-//! To display them during training, register a [`ui::ProgressBarObserver`]
-//! with the [`ui::EvolutionNotifier`].
+//! Register an [`ui::EvolutionObserver`] with the [`ui::EvolutionNotifier`]
+//! to receive validation scores during training.
+//!
+//! # Cargo features
+//!
+//! The default build provides file and in-memory training, prediction,
+//! CSV logging and custom observers. Both features below are optional.
+//!
+//! - `cli` builds the `rustgp` executable and adds the terminal observers
+//!   `ui::ProgressBarObserver` and `ui::TuiObserver`.
+//! - `simd` enables SIMD kernels for fitness evaluation and linear scaling.
+//!
+//! Run `cargo run --release --features cli -- --help` from the repository
+//! root. Use `--features cli,simd` to enable both features.
 
 /// Expression trees, evaluation, caching and simplification.
 pub mod nodes;
@@ -52,7 +64,8 @@ pub mod fitness;
 mod evolution;
 /// Evolution events, observers and terminal displays.
 pub mod ui;
-/// Formatting helpers for terminal output.
+/// Formatting helpers for terminal output, available with the `cli` feature.
+#[cfg(feature = "cli")]
 pub mod utils;
 /// CSV logging of per-generation metrics.
 pub mod logger;
@@ -90,7 +103,7 @@ pub struct FitInfo<'a> {
     pub params: &'a EvolutionParams,
     /// Column delimiter selected for the input file.
     pub separator: char,
-    /// Formatted description of the input columns and loaded records.
+    /// Plain-text summary of the input columns and loaded records.
     pub dataset_summary: &'a str,
     /// Inclusive training bounds as zero-based data row indices `[start, end]`.
     pub range: &'a [usize],
@@ -612,7 +625,12 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn Fitn
             fset: Some(vec!["sum".into(), "mul".into()]),
             ..Default::default()
         };
-        let first = crate::fit(config.clone(), None).unwrap();
+        let first = crate::fit(config.clone(), Some(&mut |info| {
+            assert!(info.dataset_summary.contains("x (variable)"));
+            assert!(info.dataset_summary.contains("y (target)"));
+            assert!(!info.dataset_summary.contains('\x1b'));
+            Ok(EvolutionNotifier::new())
+        })).unwrap();
         assert_eq!(first.feature_names().unwrap(), ["z", "x"]);
         let second = crate::fit(config.clone(), None).unwrap();
         assert_eq!(first.expression(), second.expression());

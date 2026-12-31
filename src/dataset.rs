@@ -2,8 +2,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use anyhow::Context;
-use crate::surround;
-use crate::utils::{b, k, v};
+use std::fmt::Write;
 
 /// Returns a tab for the lowercase `.tsv` extension and a comma for all other paths.
 pub(crate) fn detect_separator(filename: &PathBuf) -> char {
@@ -36,7 +35,7 @@ pub(crate) fn read_data_file(
     variable_cols: &[usize],
     target_col: usize
 ) -> anyhow::Result<(Vec<Vec<f32>>, Option<Vec<String>>, String)> {
-    let mut output_string = surround!("Dataset Statistics".yellow().bold());
+    let mut summary = String::from("Dataset Statistics");
     let file = File::open(file_path)
         .with_context(|| format!("Unable to open file: {}", file_path.display()))?;
 
@@ -61,7 +60,7 @@ pub(crate) fn read_data_file(
                     .collect()
             );
 
-            output_string = format!("{}\n{}", output_string, surround!(k("  Detected columns:")));
+            summary.push_str("\n  Detected columns:");
             for (i, header) in headers.iter().enumerate() {
                 let marker = if variable_cols.contains(&i) {
                     " (variable)"
@@ -70,9 +69,7 @@ pub(crate) fn read_data_file(
                 } else {
                     " (ignored)"
                 };
-                let index_str = format!("    [{}]", i);
-                let tmp = surround!(b(&index_str), v(header.to_string()), b(marker));
-                output_string = format!("{}\n{}", output_string, tmp);
+                write!(summary, "\n    [{i}] {header}{marker}")?;
             }
         }
     }
@@ -127,8 +124,7 @@ pub(crate) fn read_data_file(
         return Err(anyhow::anyhow!("File contains no valid data"));
     }
 
-    let last_line =format!("  Loaded {} records with {} variables", data.len(), variable_cols.len());
-    output_string = format!("{}\n{}", output_string, surround!(last_line.clone().green()));
+    write!(summary, "\n  Loaded {} records with {} variables", data.len(), variable_cols.len())?;
 
-    Ok((data, variable_names, output_string))
+    Ok((data, variable_names, summary))
 }

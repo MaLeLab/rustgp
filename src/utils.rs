@@ -1,24 +1,5 @@
 use crossterm::style::{StyledContent, Stylize};
 
-/// Formats objective values as a bracketed list, using scientific notation for large positive values.
-pub(crate) fn format_fitness_value(value: &Vec<f32>) -> String {
-    let values = value
-        .iter()
-        .map(|&x| {
-            if x == f32::INFINITY {
-                "∞".to_string()
-            } else if x > 1e6 {
-                format!("{:.2e}", x)
-            } else {
-                format!("{:.4}", x)
-            }
-        })
-        .collect::<Vec<String>>()
-        .join(",");
-
-    format!("[{}]", values)
-}
-
 /// Styles a border or secondary label in dark grey.
 pub fn b(s: &str) -> StyledContent<&str> { s.dark_grey() }
 /// Styles a key in bold blue.

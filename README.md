@@ -17,7 +17,7 @@
 - Caching for optimization
 - Robust error handling
 - Vectorized batch evaluation (32-bit floating point `f32`)
-- Optional [SIMD fitness evaluation](#simd-fitness-evaluation) for the CLI and Python bindings
+- Optional [SIMD fitness evaluation](#simd-fitness-evaluation) for Rust, the CLI and Python bindings
 - Modular UI framework - Observer-based progress tracking with multiple output modes
 - Terminal User Interface (TUI)—Interactive real-time evolution monitoring
 - CSV logging for evolution metrics tracking
@@ -29,49 +29,88 @@
 - Rust and Python APIs for training models and predicting on new data
 
 
+## Cargo features
+
+The default build includes the [Rust library](#rust-library-usage) with file and
+in-memory training, prediction, CSV logging and custom observers. The
+[Python bindings](#python-usage) also work without terminal dependencies.
+
+| Build | Command from the repository root |
+| --- | --- |
+| Library | `cargo build --release --lib` |
+| Library with SIMD | `cargo build --release --lib --features simd` |
+| Command-line application | `cargo build --release --features cli` |
+| Command-line application with SIMD | `cargo build --release --features cli,simd` |
+
+The `cli` feature enables the `rustgp` executable, progress bars and the interactive
+terminal display. The [`simd` feature](#simd-fitness-evaluation) enables vectorized
+fitness and linear scaling kernels independently of `cli`.
+
+To preview the library documentation with the same feature selection as docs.rs, run
+`cargo doc --no-deps --lib --no-default-features --open`.
+
 ## Command Line Usage
 
-The genetic programming application can be run from the command line with various options to customize the evolution process.
+From the repository root, pass `--features cli` to Cargo before the `--` separator.
+Arguments after the separator go to `rustgp`.
+
+```bash
+cargo run --release --features cli -- --help
+
+# Try the sample CSV included in the repository
+cargo run --release --features cli -- \
+  --dataset tests/data/linear_scaling_test.csv --header \
+  --variables 0 --target 1 --pop 20 --generations 2 --seed 42
+```
+
+For repeated runs, build once and invoke the executable directly.
+
+```bash
+cargo build --release --features cli
+./target/release/rustgp --help
+```
+
+To install the executable from the local checkout, run
+`cargo install --path . --features cli`. Then use `rustgp --help` from any directory.
 
 ### Basic Usage
 
-The default build has the optional `simd` feature disabled. See [SIMD Fitness Evaluation](#simd-fitness-evaluation) to enable it.
+Replace the example paths and column indices below with those of your dataset.
+Column indices start at zero.
 
 ```bash
-# Build the release binary with the default features
-cargo build --release
 # Example based on CSV dataset
-cargo run --release -- --dataset data.csv --variables 0,1,2 --target 3 --header
+cargo run --release --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header
 # Example with TSV file (tab-separated)
-cargo run -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
+cargo run --features cli -- --dataset data.tsv --variables 0,1 --target 2 --separator $'\t'
 # Personalized function set
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum,mul,sin,cos
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --fset sum,mul,sin,cos
 # Personalized fitness function
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mae
 # Linear scaling for an error-based fitness function
-cargo run --release -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mse --linear-scaling
+cargo run --release --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --fitness mse --linear-scaling
 # Personalized configuration of cache for optimized performance
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-size 50000
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --cache-size 50000
 # Interactive TUI Mode
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --output-type tui
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --output-type tui
 # CSV logging for evolution metrics
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv-output results.csv --csv-metrics best_fitness,diversity,generation_time
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --csv-output results.csv --csv-metrics best_fitness,diversity,generation_time
 # JSON result output for the best individual
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
 # Expression simplification enabled
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --simplify
 # Multiple validation metrics tracking
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --val-metrics mse,mae
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --val-metrics mse,mae
 # Age-based population management
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --age-limit 10
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --age-limit 10
 # Maximum run duration in seconds
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --max-time 60
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --max-time 60
 ```
 
 ### Advanced Examples
 ```bash
 # Evolution with custom parameters, optimized cache and default fitness (mse_nodes)
-cargo run -- \
+cargo run --features cli -- \
   --dataset experiments/housing.csv \
   --variables 0,1,2,3,4 \
   --target 5 \
@@ -82,7 +121,7 @@ cargo run -- \
   --cache-size 200000
 
 # Using fixed seed with restricted function set, reduced cache and MAE fitness
-cargo run -- \
+cargo run --features cli -- \
   --dataset data/regression.csv \
   --variables 0,1,2 \
   --target 3 \
@@ -96,7 +135,7 @@ cargo run -- \
 
 # Specifying training and validation ranges with maximized cache and R² fitness.
 # Both ranges are inclusive, so 0:799 and 800:999 split 1000 rows without overlap.
-cargo run -- \
+cargo run --features cli -- \
   --dataset data/large_dataset.csv \
   --variables 0,1,2,3 \
   --target 4 \
@@ -110,7 +149,7 @@ cargo run -- \
   --cache-size 500000
 
 # TUI Mode with Custom Configuration
-cargo run -- \
+cargo run --features cli -- \
   --dataset data/experiment.csv \
   --variables 0,1,2,3 \
   --target 4 \
@@ -121,7 +160,7 @@ cargo run -- \
   --fitness rsquared
 
 # CSV logging with comprehensive metrics
-cargo run -- \
+cargo run --features cli -- \
   --dataset data/experiment.csv \
   --variables 0,1,2,3 \
   --target 4 \
@@ -135,9 +174,9 @@ cargo run -- \
 ### Progress Bar Control
 ```bash
 # Progress bar on stdout instead of stderr
-cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --pstdout
+cargo run --features cli --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --pstdout
 # Completely disable the progress bar
-cargo run --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-progress
+cargo run --features cli --bin rustgp -- --dataset data.csv --variables 0,1 --target 2 --no-progress
 ```
 
 ### Parameter Reference
@@ -245,7 +284,7 @@ with error-based fitness functions such as `mse` or `mae` instead.
 **Examples with Different Fitness Functions:**
 ``` bash
 # Outlier-robust regression with MAE
-cargo run -- \
+cargo run --features cli -- \
   --dataset noisy_data.csv \
   --variables 0,1,2 \
   --target 3 \
@@ -255,7 +294,7 @@ cargo run -- \
   --generations 300
 
 # Maximizing explained variance with R²
-cargo run -- \
+cargo run --features cli -- \
   --dataset scientific_data.csv \
   --variables 0,1,2,3,4 \
   --target 5 \
@@ -264,10 +303,10 @@ cargo run -- \
   --fset sum,mul,div,exp,log
 
 # Comparing fitness functions on the same dataset
-cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness ac
-cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mse
-cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness mae
-cargo run -- --dataset test.csv --variables 0,1 --target 2 --fitness rsquared
+cargo run --features cli -- --dataset test.csv --variables 0,1 --target 2 --fitness ac
+cargo run --features cli -- --dataset test.csv --variables 0,1 --target 2 --fitness mse
+cargo run --features cli -- --dataset test.csv --variables 0,1 --target 2 --fitness mae
+cargo run --features cli -- --dataset test.csv --variables 0,1 --target 2 --fitness rsquared
 ```
 
 ### Function Set Options
@@ -370,7 +409,7 @@ along with its fitness values, to a JSON file. The expression in the JSON output
 always simplified, regardless of whether `--simplify` is enabled during evolution:
 
 ```bash
-cargo run -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
+cargo run --features cli -- --dataset data.csv --variables 0,1,2 --target 3 --header --result results.json
 ```
 
 The resulting JSON file contains:
@@ -393,7 +432,7 @@ Example output (`results.json`):
 ### Real-world Examples
 ``` bash
 # Boston Housing Dataset with optimized function set and MSE fitness
-cargo run -- \
+cargo run --features cli -- \
   --dataset datasets/boston_housing.csv \
   --variables 0,1,2,3,4,5,6,7,8,9,10,11,12 \
   --target 13 \
@@ -405,7 +444,7 @@ cargo run -- \
   --fitness mse
 
 # Iris Dataset with linear operations only and MAE fitness
-cargo run -- \
+cargo run --features cli -- \
   --dataset datasets/iris.csv \
   --variables 0,1,3 \
   --target 2 \
@@ -417,7 +456,7 @@ cargo run -- \
   --fitness mae
 
 # Time series with trigonometric functions and R² fitness
-cargo run -- \
+cargo run --features cli -- \
   --dataset data/stock_prices.csv \
   --variables 1,2,3,4,5 \
   --target 6 \
@@ -439,7 +478,7 @@ To also enable explicit SIMD kernels, see [SIMD Fitness Evaluation](#simd-fitnes
 
 ``` bash
 # High-performance configuration for large datasets with native CPU optimizations
-RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
+RUSTFLAGS="-C target-cpu=native" cargo run --release --features cli -- \
   --dataset large_data.csv \
   --variables 0,1,2,3,4,5,6,7,8,9 \
   --target 10 \
@@ -452,7 +491,7 @@ RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
   --fset sum,mul,div,sqrt
 
 # Quick test run with a minimal function set
-RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
+RUSTFLAGS="-C target-cpu=native" cargo run --release --features cli -- \
   --dataset test_data.csv \
   --variables 0,1 \
   --target 2 \
@@ -466,19 +505,19 @@ For batch and benchmark runs, add `--no-progress` or `--output-type empty`.
 ### TUI Mode Features
 The **Terminal User Interface (TUI)** displays evolution statistics and the current
 best individual, followed by the final best solution when evolution ends. Press `q`
-or `Esc` to stop the run; the TUI does not provide navigation between views.
+or `Esc` to close the display. Training continues until a stopping condition is met.
 
 ### Build Options
 
 ```bash
-# Standard release build
-cargo build --release
+# Release build of the CLI
+cargo build --release --features cli
 
 # Release build optimized for the build machine
-RUSTFLAGS="-C target-cpu=native" cargo build --release
+RUSTFLAGS="-C target-cpu=native" cargo build --release --features cli
 
 # Run in release mode with native optimizations
-RUSTFLAGS="-C target-cpu=native" cargo run --release -- \
+RUSTFLAGS="-C target-cpu=native" cargo run --release --features cli -- \
   --dataset data.csv \
   --variables 0,1,2 \
   --target 3 \
@@ -546,13 +585,13 @@ The estimator defaults to `mse_nodes`. Use `fitness="mse_nodes"` for the CLI def
 ### Using Configuration Files
 ```bash
 # Use a configuration file
-cargo run -- --config config.toml
+cargo run --features cli -- --config config.toml
 
 # Override specific parameters from config file
-cargo run -- --config config.toml --pop 2000 --generations 1000
+cargo run --features cli -- --config config.toml --pop 2000 --generations 1000
 
 # Mix of config file and CLI arguments
-cargo run -- --config experiments/housing.toml --output-type tui
+cargo run --features cli -- --config experiments/housing.toml --output-type tui
 ```
 
 ## SIMD Fitness Evaluation
@@ -568,13 +607,13 @@ unchanged.
 From the repository root, build the release binary with SIMD enabled:
 
 ```bash
-cargo build --release --features simd
+cargo build --release --features cli,simd
 ```
 
-If you use `cargo run`, pass the feature to Cargo before `--` on each run:
+With `cargo run`, enable both features on each invocation.
 
 ```bash
-cargo run --release --features simd -- \
+cargo run --release --features cli,simd -- \
   --dataset data.csv --variables 0,1,2 --target 3 --header
 ```
 
@@ -627,7 +666,7 @@ The `--optimize-probability` option controls the probability of selecting an
 individual for this optimization; its default is `0.14159`.
 
 ```bash
-cargo run --release -- \
+cargo run --release --features cli -- \
   --dataset data/regression.csv \
   --variables 0,1,2 \
   --target 3 \
@@ -647,6 +686,10 @@ individuals and dataset.
 
 
 ## Rust Library Usage
+
+Use `fit_data` and `fit` without enabling any Cargo features.
+Register a custom `EvolutionObserver` to receive training events, or enable
+`cli` for the built-in `ProgressBarObserver` and `TuiObserver`.
 
 ```rust
 use rustgp::{config::Config, fit_data, ui::EvolutionNotifier};
@@ -668,7 +711,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`fit_data` accepts optional validation data `Some((&x_val, &y_val))` and optional feature names. It ignores CSV logging settings. To train from a file instead, set `dataset`, `variables`, and `target` in `Config` and call `rustgp::fit(config, None)`. Both functions return an `EvolutionResult`. Pass only feature columns to `predict`, in training order (`Config::variables` for file-based training), without the target column.
+`fit_data` accepts optional validation data `Some((&x_val, &y_val))` and optional feature names. It ignores CSV logging settings. To train from a file instead, set `dataset`, `variables`, and `target` in `Config` and call `rustgp::fit(config, None)`. Both functions return an `EvolutionResult`. Pass only feature columns to `model.predict(...)`, in training order (`Config::variables` for file-based training), without the target column.
 
 ## Python Usage
 
@@ -702,27 +745,32 @@ print(model.predict(X[15:]))
 
 
 ## Dependencies
-The versions below are the requirements declared in `Cargo.toml`; they are not all
-exactly pinned versions.
+The versions below are the requirements declared in `Cargo.toml`.
+
+### Core library
 
 - **anyhow** (1.0) - Error handling and propagation
 - **rand** (0.9.1) - Random number generation
-- **indicatif** (0.17) - Progress bars and status indicators
 - **ndarray** (0.15) - N-dimensional arrays for data handling
-- **clap** (4.0) - Command line argument parsing
 - **rayon** (1.10.0) - Parallel computation for population evolution
 - **num_cpus** (1.16) - CPU core detection
 - **moka** (0.12) - Synchronous in-memory cache
-- **ratatui** (0.28) - Terminal User Interface framework
-- **crossterm** (0.27) - Cross-platform terminal manipulation
-- **tikv-jemallocator** (0.6.0) - Memory allocator
-- **toml** (0.8) - TOML configuration file parsing
 - **serde** (1.0) - Serialization and deserialization
-- **serde_json** (1.0) - JSON result serialization
-- **wide** (1.7.1) - SIMD-compatible numeric operations
 - **rustc-hash** (2.0) - Fast hashing for structural tree hashes
 
+### Optional dependencies for `cli`
 
+- **clap** (4.0) - Command line argument parsing
+- **crossterm** (0.27) - Cross-platform terminal manipulation
+- **indicatif** (0.17) - Progress bars and status indicators
+- **ratatui** (0.28) - Terminal User Interface framework
+- **serde_json** (1.0) - JSON result serialization
+- **tikv-jemallocator** (0.6.0) - Global allocator for the CLI executable
+- **toml** (0.8) - TOML configuration file parsing
+
+### Optional dependency for `simd`
+
+- **wide** (1.7.1) - SIMD-compatible numeric operations
 
 ## Performance
 - Optional [SIMD kernels](#simd-fitness-evaluation) for fitness evaluation and linear scaling

@@ -2,7 +2,25 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
-use crate::utils::format_fitness_value;
+
+/// Formats objective values as a bracketed list, using scientific notation for large positive values.
+pub(crate) fn format_fitness_value(value: &Vec<f32>) -> String {
+    let values = value
+        .iter()
+        .map(|&x| {
+            if x == f32::INFINITY {
+                "∞".to_string()
+            } else if x > 1e6 {
+                format!("{:.2e}", x)
+            } else {
+                format!("{:.4}", x)
+            }
+        })
+        .collect::<Vec<String>>()
+        .join(",");
+
+    format!("[{}]", values)
+}
 
 /// Measurements for a generation. Missing values are written as `N/A`.
 #[derive(Debug, Clone)]
