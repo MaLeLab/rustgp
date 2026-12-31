@@ -8,6 +8,7 @@ repository = "https://github.com/MaLeLab/rustgp"
 readme = "README.md"
 keywords = ["genetic-programming", "symbolic-regression", "evolutionary", "machine-learning", "regression"]
 categories = ["science", "algorithms", "command-line-utilities"]
+rust-version = "1.88"
 
 [lib]
 name = "rustgp"

@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use rustgp, please cite it using the metadata below."
+type: software
+title: "rustgp: fast genetic programming for symbolic regression in Rust"
+abstract: >-
+  rustgp is a tree-based genetic programming library for symbolic
+  regression, written in Rust. It provides a Rust library, a command-line
+  interface, and a scikit-learn-compatible Python estimator.
+authors:
+  - family-names: "De Lorenzo"
+    given-names: "Andrea"
+    email: "andrea.delorenzo@units.it"
+    affiliation: "University of Trieste"
+    orcid: "https://orcid.org/0000-0002-7628-7672"
+  - family-names: "Manzoni"
+    given-names: "Luca"
+    affiliation: "University of Trieste"
+    orcid: "https://orcid.org/0000-0001-6312-7728"
+  - family-names: "Rovito"
+    given-names: "Luigi"
+    affiliation: "University of Trieste"
+    orcid: "https://orcid.org/0000-0003-2772-4095"
+version: "1.0.0"
+date-released: "2026-12-31"
+license: MIT
+repository-code: "https://github.com/MaLeLab/rustgp"
+# doi: "10.5281/zenodo.XXXXXXX"  # concept DOI, add after the first Zenodo release
+keywords:
+  - genetic programming
+  - symbolic regression
+  - evolutionary computation
+  - Rust
+  - interpretable machine learning

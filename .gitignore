@@ -12,7 +12,6 @@
 *.bak
 
 # By-products of cargo
-Cargo.lock
 Cargo.toml.orig
 
 # MacOS
