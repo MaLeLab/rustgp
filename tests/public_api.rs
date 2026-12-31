@@ -39,3 +39,39 @@ fn public_api_trains_and_predicts_from_memory_and_file() {
     let from_file: EvolutionResult = fit(file_config, None).unwrap();
     assert_eq!(from_file.predict(&x).unwrap().len(), x.len());
 }
+
+#[test]
+fn inverted_initial_depths_return_an_error_for_both_entry_points() {
+    let config = Config {
+        init_min_depth: Some(5),
+        init_max_depth: Some(3),
+        ..small_config()
+    };
+    let err = fit_data(&[vec![1.0]], &[2.0], None, None, &config, EvolutionNotifier::new())
+        .err()
+        .expect("fit_data accepted inverted depths");
+    assert!(err.to_string().contains("init_min_depth"));
+
+    let from_file = Config {
+        dataset: Some(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/linear_scaling_test.csv"
+        ).into()),
+        variables: Some(vec![0]),
+        target: Some(1),
+        header: Some(true),
+        ..config
+    };
+    let err = fit(from_file, None).err().expect("fit accepted inverted depths");
+    assert!(err.to_string().contains("init_min_depth"));
+}
+
+#[test]
+fn equal_initial_depths_are_valid() {
+    let config = Config {
+        init_min_depth: Some(2),
+        init_max_depth: Some(2),
+        ..small_config()
+    };
+    assert!(fit_data(&[vec![1.0]], &[2.0], None, None, &config, EvolutionNotifier::new()).is_ok());
+}

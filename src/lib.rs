@@ -137,10 +137,7 @@ pub struct FitInfo<'a> {
 /// row ranges, or settings rejected during setup. Errors from the observer
 /// factory, worker pool, CSV logger and evolution are propagated.
 /// A `de_pop_size` below five is rejected before the CSV log is opened.
-///
-/// # Panics
-///
-/// Panics if `init_min_depth` exceeds `init_max_depth`.
+/// An `init_min_depth` greater than `init_max_depth` is rejected during setup.
 ///
 /// # Example
 ///
@@ -228,10 +225,7 @@ pub fn fit(
 /// mismatched target or name counts, or a validation matrix of a different
 /// width. A `de_pop_size` below five is rejected even when tuning is disabled.
 /// Configuration, worker pool and evolution errors are propagated.
-///
-/// # Panics
-///
-/// Panics if `init_min_depth` exceeds `init_max_depth`.
+/// An `init_min_depth` greater than `init_max_depth` is rejected during setup.
 ///
 /// # Example
 ///
@@ -297,6 +291,11 @@ fn run_fit(
     let age_limit = final_config.age_limit.unwrap_or(Defaults::AGE);
     let init_min_depth = final_config.init_min_depth.unwrap_or(Defaults::INIT_MIN_DEPTH);
     let init_max_depth = final_config.init_max_depth.unwrap_or(Defaults::INIT_MAX_DEPTH);
+    if init_min_depth > init_max_depth {
+        return Err(format!(
+            "init_min_depth ({init_min_depth}) must not exceed init_max_depth ({init_max_depth})"
+        ).into());
+    }
     let max_depth = final_config.max_depth.unwrap_or(Defaults::MAX_DEPTH);
     let depth_wise_sampling = final_config.depth_wise_sampling.unwrap_or(Defaults::DEPTH_WISE_SAMPLING);
     let linear_scaling = final_config.linear_scaling.unwrap_or(Defaults::LINEAR_SCALING);
