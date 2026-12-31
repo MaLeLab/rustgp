@@ -1,9 +1,11 @@
+/// Scalar implementations of the fitness functions.
 #[cfg(not(feature = "simd"))]
-pub mod fitness;
+pub(crate) mod fitness;
+/// SIMD implementations of the fitness functions.
 #[cfg(feature = "simd")]
-pub mod fitness_simd;
+pub(crate) mod fitness_simd;
 
 #[cfg(not(feature = "simd"))]
-pub use fitness::*;
+pub(crate) use fitness::*;
 #[cfg(feature = "simd")]
-pub use fitness_simd::*;
+pub(crate) use fitness_simd::*;

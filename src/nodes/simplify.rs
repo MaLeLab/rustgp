@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use crate::nodes::{count_nodes, Node, NodeBox};
 
 /// Struct per gestire la semplificazione di espressioni simboliche
-pub struct Simplifier {
+pub(crate) struct Simplifier {
     /// Numero massimo di passate di semplificazione
     max_passes: usize,
     /// Abilita le regole più aggressive (che potrebbero essere instabili)
@@ -11,19 +11,22 @@ pub struct Simplifier {
 }
 
 impl Simplifier {
-    pub fn new() -> Self {
+    /// Creates a simplifier with a ten-pass limit and aggressive rules disabled.
+    pub(crate) fn new() -> Self {
         Self {
             max_passes: 10,
             aggressive: false,
         }
     }
 
-    pub fn with_max_passes(mut self, passes: usize) -> Self {
+    /// Sets the maximum number of simplification passes per expression.
+    pub(crate) fn with_max_passes(mut self, passes: usize) -> Self {
         self.max_passes = passes;
         self
     }
 
-    pub fn with_aggressive(mut self, aggressive: bool) -> Self {
+    /// Enables or disables additional rewrites that can change numerical behavior.
+    pub(crate) fn with_aggressive(mut self, aggressive: bool) -> Self {
         self.aggressive = aggressive;
         self
     }
@@ -49,7 +52,7 @@ impl Simplifier {
     }
 
     /// Semplifica un albero applicando le regole di algebra simbolica
-    pub fn simplify(&self, node: &Node) -> Node {
+    pub(crate) fn simplify(&self, node: &Node) -> Node {
         let mut current = node.clone();
         let mut best_node = current.clone();
         let mut min_size = count_nodes(&current);

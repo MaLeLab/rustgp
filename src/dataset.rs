@@ -5,7 +5,8 @@ use anyhow::Context;
 use crate::surround;
 use crate::utils::{b, k, v};
 
-pub fn detect_separator(filename: &PathBuf) -> char {
+/// Returns a tab for the lowercase `.tsv` extension and a comma for all other paths.
+pub(crate) fn detect_separator(filename: &PathBuf) -> char {
     if let Some(ext) = filename.extension() {
         match ext.to_str() {
             Some("tsv") => '\t',
@@ -17,7 +18,18 @@ pub fn detect_separator(filename: &PathBuf) -> char {
     }
 }
 
-pub fn read_data_file(
+/// Loads selected numeric columns and a target from a delimited text file.
+///
+/// Returns rows with features in `variable_cols` order followed by the target,
+/// optional feature names from the header and a formatted summary. Indices
+/// start at zero. Blank data lines are skipped. The reader splits on the
+/// delimiter directly and does not interpret CSV quoting.
+///
+/// # Errors
+///
+/// Returns an error on I/O failure, a missing or nonnumeric selected field,
+/// or a file with no data records.
+pub(crate) fn read_data_file(
     file_path: &PathBuf,
     separator: char,
     has_header: bool,

@@ -9,9 +9,12 @@ const NODE_TYPES: &[NodeType] = &[
     NodeType::ReLU, NodeType::Tanh, NodeType::Sigmoid, NodeType::Square, NodeType::Cube
 ];
 
+/// Feature positions and display names used when generating variable leaves.
 #[derive(Clone)]
 pub struct Variables{
+    /// Positions in the feature matrix. Leaves sample from `0..indices.len()`.
     pub indices: Vec<usize>,
+    /// Names in feature order. Unnamed positions are displayed as `x0`, `x1`, etc.
     pub names: Option<Vec<String>>
 }
 
@@ -45,7 +48,17 @@ fn full(rng: &mut impl Rng, depth: usize, max: usize, variables: &Variables, fse
     create_node_from_type(n, children)
 }
 
-pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
+/// Generates a random tree using ramped half-and-half initialization.
+///
+/// Samples a depth parameter uniformly from `min..=max` and chooses the full
+/// or grow method with equal probability. Grow may produce a leaf immediately.
+/// Passing `None` for `fset` makes every operator available.
+///
+/// # Panics
+///
+/// An inverted depth range panics. Sampling from an empty feature list or an
+/// explicitly empty operator set also panics.
+pub(crate) fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variables: &Variables, fset: Option<&[NodeType]>) -> Node {
     // Choose a depth between min and max (inclusive)
     let d = rng.random_range(min..=max);
     if rng.random_bool(0.5) {
@@ -55,7 +68,12 @@ pub fn ramped_half_and_half(rng: &mut impl Rng, min: usize, max: usize, variable
     }
 }
 
-pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize, depth_wise_sampling: bool) -> Node {
+/// Returns a copy with a randomly generated subtree substituted at a sampled point.
+///
+/// A single leaf is replaced directly. For larger trees, up to three insertions
+/// are attempted before returning a clone of the original. With
+/// `depth_wise_sampling`, a depth is chosen before the insertion point.
+pub(crate) fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: Option<&[NodeType]>, max_depth: usize, depth_wise_sampling: bool) -> Node {
     let node_count;
     let mut nodes_at_depth = Vec::with_capacity(max_depth);
     if depth_wise_sampling {
@@ -83,7 +101,12 @@ pub fn mutate(rng: &mut impl Rng, node: &mut Node, variables: &Variables, fset: 
     node.clone()
 }
 
-pub fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize, depth_wise_sampling: bool) -> (Node, Node) {
+/// Exchanges subtrees between copies of two parents.
+///
+/// Returns copies of the parents if either is a leaf or if three attempts fail
+/// to keep both children within `max_depth`. Set `depth_wise_sampling` to
+/// choose a depth first and then a node at that depth.
+pub(crate) fn crossover(rng: &mut impl Rng, first: &mut Node, second: &mut Node, max_depth: usize, depth_wise_sampling: bool) -> (Node, Node) {
     let first_count;
     let second_count;
     let mut nodes_at_depth_first = Vec::with_capacity(max_depth);

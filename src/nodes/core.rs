@@ -2,50 +2,113 @@ use std::hash::{ Hash, Hasher};
 use std::mem::discriminant;
 use rustc_hash::{FxHashMap, FxHasher};
 
-pub type NodeBox = Box<Node>;
+/// Owned child of a recursive expression tree.
+pub(crate) type NodeBox = Box<Node>;
 use rand::Rng;
 
+/// A numerical expression built from constants, features and arithmetic operators.
+///
+/// Feature indices refer to the columns supplied to [`crate::predict`].
+/// Evaluation uses floating-point arithmetic, so operations outside their
+/// domain can produce infinities or NaNs.
 #[derive(Clone)]
-pub enum Node {
+pub(crate) enum Node {
+    /// A floating-point constant.
     Constant(f32),
+    /// A zero-based feature index and an optional display name.
     Variable(usize, Option<String>), // e.g. "x", "y"
+    /// Sum of two operands.
     Sum(NodeBox, NodeBox),
+    /// Left operand minus right operand.
     Sub(NodeBox, NodeBox),
+    /// Product of two operands.
     Mul(NodeBox, NodeBox),
+    /// Left operand divided by right operand.
     Div(NodeBox, NodeBox),
+    /// Cosine of an angle in radians.
     Cos(NodeBox),
+    /// Sine of an angle in radians.
     Sin(NodeBox),
+    /// Natural exponential.
     Exp(NodeBox),
+    /// Natural logarithm.
     Log(NodeBox),
+    /// Left operand raised to the power of the right operand.
     Pow(NodeBox, NodeBox),
+    /// Principal square root.
     Sqrt(NodeBox),
+    /// Absolute value.
     Abs(NodeBox),
+    /// Rectified linear unit, `max(0, x)`.
     ReLU(NodeBox),
+    /// Hyperbolic tangent.
     Tanh(NodeBox),
+    /// Logistic function, `1 / (1 + exp(-x))`.
     Sigmoid(NodeBox),
+    /// Second power of the operand.
     Square(NodeBox),
+    /// Third power of the operand.
     Cube(NodeBox),
+    /// Minimum of two operands.
     Min(NodeBox, NodeBox),
+    /// Maximum of two operands.
     Max(NodeBox, NodeBox),
 }
 
+/// Operator available to tree generation, without its operands.
 #[derive(Clone, Debug)]
 #[derive(PartialEq)]
 pub enum NodeType {
-    Sum, Sub, Mul, Div, Pow, Min, Max,
-    Cos, Sin, Exp, Log, Sqrt, Abs, ReLU, Tanh, Sigmoid, Square, Cube,
+    /// Sum of two operands.
+    Sum,
+    /// Left operand minus right operand.
+    Sub,
+    /// Product of two operands.
+    Mul,
+    /// Left operand divided by right operand.
+    Div,
+    /// Left operand raised to the power of the right operand.
+    Pow,
+    /// Minimum of two operands.
+    Min,
+    /// Maximum of two operands.
+    Max,
+    /// Cosine of an angle in radians.
+    Cos,
+    /// Sine of an angle in radians.
+    Sin,
+    /// Natural exponential.
+    Exp,
+    /// Natural logarithm.
+    Log,
+    /// Principal square root.
+    Sqrt,
+    /// Absolute value.
+    Abs,
+    /// Rectified linear unit, `max(0, x)`.
+    ReLU,
+    /// Hyperbolic tangent.
+    Tanh,
+    /// Logistic function, `1 / (1 + exp(-x))`.
+    Sigmoid,
+    /// Second power of the operand.
+    Square,
+    /// Third power of the operand.
+    Cube,
 }
 
-pub type HashMemo = FxHashMap<*const Node, u64>;
+/// Subtree hashes keyed by node address. Clear the map when nodes change or move.
+pub(crate) type HashMemo = FxHashMap<*const Node, u64>;
 
 impl Node {
-    /// Calculate node hash based on its textual representation
-    pub fn calculate_hash(&self) -> u64 {
+    /// Hashes the tree structure, constant bit patterns, variable indices and names.
+    pub(crate) fn calculate_hash(&self) -> u64 {
         let mut memo = HashMemo::default();
         self.calculate_hash_cached(&mut memo)
     }
 
-    pub fn calculate_hash_cached(&self, memo: &mut HashMemo) -> u64 {
+    /// Computes a structural hash, reusing hashes for unchanged nodes in `memo`.
+    pub(crate) fn calculate_hash_cached(&self, memo: &mut HashMemo) -> u64 {
         let key = self as *const Node;
 
         if let Some(&cached) = memo.get(&key) {
@@ -97,7 +160,7 @@ impl Node {
     }
 
     /// Textual description of the node
-    pub fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         match self {
             Node::Constant(val) => format!("{}", val),
             Node::Variable(index, _name) => _name.clone().unwrap_or(format!("x{}", index)),
@@ -123,55 +186,17 @@ impl Node {
     }
 
     /// Check if the node is a leaf (constant or variable)
-    pub fn is_leaf(&self) -> bool {
+    pub(crate) fn is_leaf(&self) -> bool {
         matches!(self, Node::Constant(_) | Node::Variable(_, _))
     }
 
     /// Calculate tree depth
-    pub fn depth(&self) -> usize {
+    pub(crate) fn depth(&self) -> usize {
         calc_depth(self, 0)
     }
 
-    // /// Clone a subtree specified by node number
-    // pub fn clone_subtree(&self, node_number: usize) -> Option<NodeBox> {
-    //     if node_number == 0 {
-    //         return Some(Box::new(self.clone()));
-    //     }
-    //     match self {
-    //         Node::Constant(_) => Some(Box::new(self.clone())),
-    //         Node::Variable(_, _) => Some(Box::new(self.clone())),
-    //         Node::Sum(left, right) |
-    //         Node::Sub(left, right) |
-    //         Node::Mul(left, right) |
-    //         Node::Div(left, right) |
-    //         Node::Min(left, right) |
-    //         Node::Max(left, right) |
-    //         Node::Pow(left, right) => {
-    //             let left_count = count_nodes(&left);
-    //             if node_number <= left_count {
-    //                 left.clone_subtree(node_number - 1)
-    //             } else {
-    //                 right.clone_subtree(node_number - left_count - 1)
-    //             }
-    //         },
-    //         Node::Cos(node) |
-    //         Node::Sin(node) |
-    //         Node::Exp(node) |
-    //         Node::Log(node) |
-    //         Node::Sqrt(node) |
-    //         Node::Abs(node) |
-    //         Node::ReLU(node) |
-    //         Node::Tanh(node) |
-    //         Node::Sigmoid(node) |
-    //         Node::Square(node) |
-    //         Node::Cube(node) => {
-    //             node.clone_subtree(node_number - 1)
-    //         }
-    //     }
-    // }
-
     /// Insert a subtree at the specified position
-    pub fn insert_subtree(&mut self, node_number: usize, child: NodeBox) {
+    pub(crate) fn insert_subtree(&mut self, node_number: usize, child: NodeBox) {
         if node_number == 0 {
             *self = *child;
             return;
@@ -219,7 +244,7 @@ impl Node {
 }
 
 /// Count total number of nodes in the tree
-pub fn count_nodes(node: &Node) -> usize {
+pub(crate) fn count_nodes(node: &Node) -> usize {
     match node {
         Node::Constant(_) | Node::Variable(_, _) => 1,
         Node::Sum(left, right) | Node::Sub(left, right) |
@@ -237,7 +262,7 @@ pub fn count_nodes(node: &Node) -> usize {
 }
 
 /// For each depth of the tree, store the list of node indices (computed globally in pre-order) at that depth, return the total number of nodes
-pub fn nodes_by_depth(node: &Node, nodes_at_depth: &mut Vec<Vec<usize>>) -> usize {
+pub(crate) fn nodes_by_depth(node: &Node, nodes_at_depth: &mut Vec<Vec<usize>>) -> usize {
     let mut current_index: usize = 0;
     let node_count = nodes_by_depth_recursive_step(node, 0, nodes_at_depth, &mut current_index);
     node_count
@@ -278,7 +303,7 @@ fn nodes_by_depth_recursive_step(node: &Node, depth: usize, nodes_at_depth: &mut
 }
 
 /// Randomly sample a depth in a uniform way from the tree and then return the global index (pre-order) of a node at that depth in a random uniform way
-pub fn random_node_at_random_depth(rng: &mut impl Rng, nodes_at_depth: &[Vec<usize>]) -> usize {
+pub(crate) fn random_node_at_random_depth(rng: &mut impl Rng, nodes_at_depth: &[Vec<usize>]) -> usize {
     let nodes_at_chosen_depth = &nodes_at_depth[rng.random_range(0..nodes_at_depth.len())];
     let selected_index = nodes_at_chosen_depth[rng.random_range(0..nodes_at_chosen_depth.len())];
     selected_index
@@ -322,7 +347,7 @@ fn node_at(node: &mut Node, index: usize) -> Option<&mut Node> {
 }
 
 /// Swap two nodes between different trees
-pub fn swap_nodes(first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
+pub(crate) fn swap_nodes(first: &mut Node, n_first: usize, second: &mut Node, n_second: usize) {
     let node1 = node_at(first, n_first);
     let node2 = node_at(second, n_second);
 
@@ -357,7 +382,11 @@ fn calc_depth(node: &Node, d: usize) -> usize {
     }
 }
 
-pub fn dominates(first_objectives: &[f32], second_objectives: &[f32]) -> bool {
+/// Tests Pareto dominance for two equally sized vectors of minimization objectives.
+///
+/// For finite values, the first vector must be no worse in every component and
+/// strictly better in at least one.
+pub(crate) fn dominates(first_objectives: &[f32], second_objectives: &[f32]) -> bool {
     debug_assert_eq!(first_objectives.len(), second_objectives.len());
     if first_objectives.len() == 1 && second_objectives.len() == 1 {
         return first_objectives[0] < second_objectives[0];
@@ -374,7 +403,8 @@ pub fn dominates(first_objectives: &[f32], second_objectives: &[f32]) -> bool {
     is_dominating
 }
 
-pub fn extract_constants(node: &Node, constants: &mut Vec<f32>) {
+/// Appends constant leaves in left-to-right traversal order for [`apply_constants`].
+pub(crate) fn extract_constants(node: &Node, constants: &mut Vec<f32>) {
     match node {
         Node::Constant(value) => constants.push(*value),
         Node::Variable(_, _) => return,
@@ -402,7 +432,12 @@ pub fn extract_constants(node: &Node, constants: &mut Vec<f32>) {
     }
 }
 
-pub fn apply_constants(node: &mut Node, constants: &[f32], pos: &mut usize) {
+/// Replaces constants in [`extract_constants`] order, advancing `pos` after each value.
+///
+/// # Panics
+///
+/// Panics if there are fewer values left in `constants` than constant leaves.
+pub(crate) fn apply_constants(node: &mut Node, constants: &[f32], pos: &mut usize) {
     match node {
         Node::Constant(value) => {
             let c = constants[*pos];
@@ -435,14 +470,16 @@ pub fn apply_constants(node: &mut Node, constants: &[f32], pos: &mut usize) {
     }
 }
 
+/// Intercept and slope of the affine transformation fitted to an expression.
 #[derive(Clone, Copy)]
-pub struct Coefficients {
+pub(crate) struct Coefficients {
     pub(crate) a: f32,
     pub(crate) b: f32
 }
 
+/// Candidate tree with its training scores, lifetime and optional scaling coefficients.
 #[derive(Clone)]
-pub struct Individual {
+pub(crate) struct Individual {
     pub(crate) tree: Node,
     pub(crate) fitness: Option<Vec<f32>>,
     pub(crate) ttl: i16,

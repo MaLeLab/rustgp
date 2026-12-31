@@ -6,6 +6,7 @@ use crate::ui::{EvolutionEvent, EvolutionObserver};
 use crate::{footer, header, surround};
 use crate::utils::{b, format_fitness_value, k, v};
 
+/// Displays population initialization, evolution progress and a final summary.
 pub struct ProgressBarObserver {
     no_progress: bool,
     stdout: bool,
@@ -14,6 +15,11 @@ pub struct ProgressBarObserver {
 }
 
 impl ProgressBarObserver {
+    /// Creates a terminal progress reporter.
+    ///
+    /// Set `no_progress` to print plain status lines instead of progress bars.
+    /// Set `stdout` to draw bars on standard output instead of standard error.
+    /// Status lines and summaries always go to standard output.
     pub fn new(no_progress: bool, stdout: bool) -> Self {
         Self {
             no_progress,

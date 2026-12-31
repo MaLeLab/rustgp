@@ -1,7 +1,7 @@
 use rand::Rng;
 use crate::config::DifferentialEvolutionConfig;
 
-pub fn optimize_constants<O,P>(rng: &mut impl Rng, constants: &mut [f32], mut objective: O, de_config: &DifferentialEvolutionConfig) -> P
+pub(crate) fn optimize_constants<O,P>(rng: &mut impl Rng, constants: &mut [f32], mut objective: O, de_config: &DifferentialEvolutionConfig) -> P
 where O: FnMut(&[f32]) -> (f32, P) {
     debug_assert!(!constants.is_empty());
     /*  

@@ -4,27 +4,45 @@ use std::path::PathBuf;
 use std::time::Duration;
 use crate::utils::format_fitness_value;
 
+/// Measurements for a generation. Missing values are written as `N/A`.
 #[derive(Debug, Clone)]
-pub struct CsvMetrics {
-    pub best_fitness: Option<Vec<f32>>,
-    pub diversity: Option<f32>,
-    pub training_fitness: Option<Vec<f32>>,
-    pub validation_fitness: Option<Vec<Vec<f32>>>,
-    pub generation_time: Option<Duration>,
-    pub cache_hit_ratio: Option<f32>,
-    pub best_individual: Option<String>,
-    pub population_size: Option<usize>,
-    pub generation: Option<usize>,
+pub(crate) struct CsvMetrics {
+    /// Training objectives of the leading individual.
+    pub(crate) best_fitness: Option<Vec<f32>>,
+    /// Percentage of distinct tree hashes.
+    pub(crate) diversity: Option<f32>,
+    /// Training scores recorded for the generation.
+    pub(crate) training_fitness: Option<Vec<f32>>,
+    /// One objective vector per validation metric.
+    pub(crate) validation_fitness: Option<Vec<Vec<f32>>>,
+    /// Generation duration, written in milliseconds.
+    pub(crate) generation_time: Option<Duration>,
+    /// Cumulative percentage of cache hits.
+    pub(crate) cache_hit_ratio: Option<f32>,
+    /// Expression for the leading individual.
+    pub(crate) best_individual: Option<String>,
+    /// Number of individuals retained per generation.
+    pub(crate) population_size: Option<usize>,
+    /// Optional generation metric, separate from the leading generation column.
+    pub(crate) generation: Option<usize>,
 }
 
-pub struct CsvLogger {
+/// Writes selected generation metrics to a comma-separated file.
+pub(crate) struct CsvLogger {
     file_path: PathBuf,
     metrics_to_save: Vec<String>,
     header_written: bool,
 }
 
 impl CsvLogger {
-    pub fn new(file_path: PathBuf, metrics_to_save: Vec<String>) -> Result<Self, Box<dyn std::error::Error>> {
+    /// Creates or truncates the file and writes a header starting with `generation`.
+    ///
+    /// Call [`Self::validate_metrics`] first to reject unrecognized column names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be opened or the header cannot be written.
+    pub(crate) fn new(file_path: PathBuf, metrics_to_save: Vec<String>) -> Result<Self, Box<dyn std::error::Error>> {
         OpenOptions::new()
             .create(true)
             .write(true)
@@ -71,7 +89,12 @@ impl CsvLogger {
         Ok(())
     }
 
-    pub fn log_generation(&mut self, generation: usize, metrics: &CsvMetrics) -> std::io::Result<()> {
+    /// Appends one record with the generation index followed by the selected metrics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if the file cannot be opened or the record cannot be written.
+    pub(crate) fn log_generation(&mut self, generation: usize, metrics: &CsvMetrics) -> std::io::Result<()> {
         let mut file = OpenOptions::new()
             .create(true)
             .write(true)
@@ -144,7 +167,12 @@ impl CsvLogger {
         Ok(())
     }
 
-    pub fn validate_metrics(metrics: &[String]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    /// Checks the requested column names and returns them in the supplied order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the list is empty or contains an unknown metric.
+    pub(crate) fn validate_metrics(metrics: &[String]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let valid_metrics = vec![
             "best_fitness",
             "diversity", 

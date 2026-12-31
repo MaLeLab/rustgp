@@ -1,28 +1,48 @@
 #![cfg(not(feature = "simd"))]
 use crate::nodes::{count_nodes, Node};
 
-pub trait FitnessFunction: Send + Sync {
+/// Scores an expression using one or more objectives to minimize.
+pub(crate) trait FitnessFunction: Send + Sync {
+    /// Returns objective values for matching prediction and target slices and the evaluated tree.
     fn evaluate(&self, predictions: &[f32], targets: &[f32], individual: &Node) -> Vec<f32>;
+    /// Returns the number of components produced by [`Self::evaluate`].
     fn n_objectives(&self) -> usize;
 }
 
-pub struct MSEFitness;
-pub struct MSELengthFitness;
-pub struct MSENodesFitness;
-pub struct MSEDepthFitness;
-pub struct MAEFitness;
-pub struct MAELengthFitness;
-pub struct MAENodesFitness;
-pub struct MAEDepthFitness;
-pub struct RSquaredFitness;
-pub struct RSquaredLengthFitness;
-pub struct RSquaredNodesFitness;
-pub struct RSquaredDepthFitness;
-pub struct RSquaredLengthDepthFitness;
-pub struct AbsCorrFitness;
-pub struct AbsCorrLengthFitness;
-pub struct AbsCorrNodesFitness;
-pub struct AbsCorrDepthFitness;
+/// Mean squared error.
+pub(crate) struct MSEFitness;
+/// Mean squared error and expression length in bytes.
+pub(crate) struct MSELengthFitness;
+/// Mean squared error and node count.
+pub(crate) struct MSENodesFitness;
+/// Mean squared error and tree depth.
+pub(crate) struct MSEDepthFitness;
+/// Mean absolute error.
+pub(crate) struct MAEFitness;
+/// Mean absolute error and expression length in bytes.
+pub(crate) struct MAELengthFitness;
+/// Mean absolute error and node count.
+pub(crate) struct MAENodesFitness;
+/// Mean absolute error and tree depth.
+pub(crate) struct MAEDepthFitness;
+/// One minus the coefficient of determination (R²).
+pub(crate) struct RSquaredFitness;
+/// One minus the coefficient of determination (R²) and expression length in bytes.
+pub(crate) struct RSquaredLengthFitness;
+/// One minus the coefficient of determination (R²) and node count.
+pub(crate) struct RSquaredNodesFitness;
+/// One minus the coefficient of determination (R²) and tree depth.
+pub(crate) struct RSquaredDepthFitness;
+/// Three objectives in order, `1 - R²`, expression length in bytes and tree depth.
+pub(crate) struct RSquaredLengthDepthFitness;
+/// One minus the absolute Pearson correlation.
+pub(crate) struct AbsCorrFitness;
+/// One minus the absolute Pearson correlation and expression length in bytes.
+pub(crate) struct AbsCorrLengthFitness;
+/// One minus the absolute Pearson correlation and node count.
+pub(crate) struct AbsCorrNodesFitness;
+/// One minus the absolute Pearson correlation and tree depth.
+pub(crate) struct AbsCorrDepthFitness;
 
 impl FitnessFunction for MSEFitness {
     fn evaluate(&self, predictions: &[f32], targets: &[f32], _individual: &Node) -> Vec<f32> {

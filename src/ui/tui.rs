@@ -22,16 +22,24 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+/// One generation of history displayed by [`TuiObserver`].
 #[derive(Clone)]
 pub struct FitnessData {
+    /// Zero-based generation index.
     pub generation: usize,
+    /// Training objectives of the leading individual at the start of this generation.
     pub train_fitness: Vec<f32>,
+    /// One objective vector per validation metric, in configuration order.
     pub validation_fitness: Vec<Vec<f32>>,
+    /// Percentage of distinct tree hashes in the population.
     pub diversity: f32,
+    /// Cumulative percentage of evaluation cache requests that were hits.
     pub cache_ratio: f32,
+    /// Expression for the individual whose fitness is displayed.
     pub best_individual: String, // Added best individual per generation
 }
 
+/// Interactive terminal display of population progress, fitness history and the leading expression.
 pub struct TuiObserver {
     terminal: Arc<Mutex<Terminal<CrosstermBackend<io::Stdout>>>>,
     fitness_history: Arc<Mutex<VecDeque<FitnessData>>>,
@@ -47,6 +55,14 @@ pub struct TuiObserver {
 }
 
 impl TuiObserver {
+    /// Enables raw mode and mouse capture and starts rendering on the alternate screen.
+    ///
+    /// Dropping the observer attempts to restore the terminal. Pressing `q` or
+    /// Escape stops the display without cancelling evolution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the terminal cannot be initialized.
     pub fn new() -> Result<Self> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
@@ -126,6 +142,7 @@ impl TuiObserver {
         Ok(())
     }
 
+    /// Marks the run as complete and blocks until the display closes with `q` or Escape.
     pub fn wait_for_user_input(&self) -> Result<()> {
         // Set completion flag to modify interface
         *self.evolution_completed.lock().unwrap() = true;

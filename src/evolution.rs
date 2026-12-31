@@ -20,7 +20,7 @@ use crate::nodes::core::{extract_constants, HashMemo, apply_constants};
 use crate::optimization::optimize_constants;
 use crate::ui::EvolutionEvent;
 
-pub fn evolve(
+pub(crate) fn evolve(
     training_data: &Array2<f32>,
     target_vec: &[f32],
     validation_data: &Array2<f32>,
@@ -514,7 +514,7 @@ fn evaluate_individual(
     (fitness_fn.evaluate(pred_slice, target, individual), coefficients)
 }
 
-pub fn simplify_individual(node: &Node) -> Node {
+pub(crate) fn simplify_individual(node: &Node) -> Node {
     let simplifier = Simplifier::new()
         .with_max_passes(200)
         .with_aggressive(false);

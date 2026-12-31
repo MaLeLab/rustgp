@@ -2,7 +2,19 @@ use ndarray::{Array1, Array2, ArrayView2, Zip};
 use crate::nodes::cache::{EvalCache, EvaluationContext};
 use super::core::{HashMemo, Node};
 
-pub trait VectorizedEval {
+/// Evaluates an expression for all rows of a feature matrix.
+pub(crate) trait VectorizedEval {
+    /// Writes one prediction per row of `data` into `out`.
+    ///
+    /// Use an output array and temporary buffers with one element per row.
+    /// Start with an empty `pool` and `hash_memo` for a new tree. A cache entry
+    /// depends on the expression and context, so use a fresh cache when replacing
+    /// the data for an existing context.
+    ///
+    /// # Panics
+    ///
+    /// The [`Node`] implementation can panic if a feature index is out of bounds
+    /// or the buffer lengths do not match the row count.
     fn eval_batch_vectorized(&self, data: ArrayView2<f32>, context: EvaluationContext, out: &mut Array1<f32>, pool: &mut Vec<Array1<f32>>, hash_memo: &mut HashMemo, cache: &EvalCache);
 
 }
@@ -192,7 +204,14 @@ impl VectorizedEval for Node {
 
 }
 
-pub fn vectorize_data(data: &[Vec<f32>]) -> Result<Array2<f32>, String> {
+/// Copies rows into a matrix with observations along the first axis.
+///
+/// An empty input produces a zero-by-zero matrix.
+///
+/// # Errors
+///
+/// Returns an error if row widths differ or the matrix shape is invalid.
+pub(crate) fn vectorize_data(data: &[Vec<f32>]) -> Result<Array2<f32>, String> {
     if data.is_empty() {
         return Ok(Array2::zeros((0, 0)));
     }

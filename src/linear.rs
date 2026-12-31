@@ -3,7 +3,7 @@ use std::iter::zip;
 use wide::f32x8;
 
 #[cfg(not(feature = "simd"))]
-pub fn linear_scale(pred: &[f32], target: &[f32]) -> (f32, f32) {
+pub(crate) fn linear_scale(pred: &[f32], target: &[f32]) -> (f32, f32) {
     debug_assert_eq!(pred.len(), target.len());
     let mut a = 0.0;
     let mut b = 1.0;
@@ -31,7 +31,7 @@ pub fn linear_scale(pred: &[f32], target: &[f32]) -> (f32, f32) {
 }
 
 #[cfg(feature = "simd")]
-pub fn linear_scale(pred: &[f32], target: &[f32]) -> (f32, f32) {
+pub(crate) fn linear_scale(pred: &[f32], target: &[f32]) -> (f32, f32) {
     debug_assert_eq!(pred.len(), target.len());
     let mut a = 0.0;
     let mut b = 1.0;

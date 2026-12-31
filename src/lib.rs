@@ -1,11 +1,60 @@
+//! Symbolic regression with genetic programming.
+//!
+//! RustGP evolves expression trees from numerical features and a target.
+//! Use [`fit_data`] for rows already in memory or [`fit`] for a delimited file.
+//! Both return an [`EvolutionResult`] with the fitted tree and its training
+//! objectives. The default objectives are mean squared error and node count.
+//!
+//! # Fit a model and predict
+//!
+//! Each inner vector is one observation. Keep the same feature order when
+//! predicting and omit the target column.
+//!
+//! ```
+//! use rustgp::{config::Config, fit_data, ui::EvolutionNotifier};
+//!
+//! let x = vec![vec![0.0], vec![1.0], vec![2.0], vec![3.0]];
+//! let y = [1.0, 3.0, 5.0, 7.0];
+//! let config = Config {
+//!     pop: Some(32),
+//!     generations: Some(5),
+//!     cores: Some(1),
+//!     fset: Some(vec!["add".into(), "mul".into()]),
+//!     ..Config::default()
+//! };
+//!
+//! let model = fit_data(&x, &y, None, None, &config, EvolutionNotifier::new())?;
+//! let predictions = model.predict(&[vec![4.0], vec![5.0]])?;
+//! assert_eq!(predictions.len(), 2);
+//! println!("{} -> {:?}", model.expression(), predictions);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # Validation
+//!
+//! With [`fit_data`], pass separate validation rows and targets in `eval`.
+//! With [`fit`], set both [`config::Config::range`] and
+//! [`config::Config::validation`] to reserve a holdout set. Each omitted range
+//! defaults to the entire file. Validation scores do not affect selection.
+//! To display them during training, register a [`ui::ProgressBarObserver`]
+//! with the [`ui::EvolutionNotifier`].
+
+/// Expression trees, evaluation, caching and simplification.
 pub mod nodes;
+/// Tree initialization, subtree crossover and mutation.
 pub mod operations;
+/// Delimited file loading and feature selection.
 pub mod dataset;
+/// Training objectives and validation metrics.
 pub mod fitness;
 mod evolution;
+/// Evolution events, observers and terminal displays.
 pub mod ui;
+/// Formatting helpers for terminal output.
 pub mod utils;
+/// CSV logging of per-generation metrics.
 pub mod logger;
+/// Run configuration, defaults and resolved evolution parameters.
 pub mod config;
 mod result;
 mod linear;
@@ -15,7 +64,7 @@ use std::sync::Arc;
 use ndarray::{Array1, Array2};
 use rand::prelude::StdRng;
 use rand::SeedableRng;
-use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
+pub use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
 use crate::dataset::{detect_separator, read_data_file};
 use crate::logger::CsvLogger;
 use crate::operations::Variables;
@@ -27,20 +76,80 @@ use crate::nodes::core::HashMemo;
 use crate::nodes::vectorized::vectorize_data;
 pub use crate::result::{EvolutionResult, TerminationReason};
 
+/// Whether the crate was compiled with the `simd` feature enabled.
 pub const SIMD_ENABLED: bool = cfg!(feature = "simd");
 
+/// Run details passed to the observer factory in [`fit`].
+///
+/// The factory can inspect the resolved settings before evolution starts.
+/// Copy any data that an observer needs to retain after the callback returns.
 pub struct FitInfo<'a> {
+    /// Evolution settings before the factory installs its notifier.
     pub params: &'a EvolutionParams,
+    /// Column delimiter selected for the input file.
     pub separator: char,
+    /// Formatted description of the input columns and loaded records.
     pub dataset_summary: &'a str,
+    /// Inclusive training bounds as zero-based data row indices `[start, end]`.
     pub range: &'a [usize],
+    /// Inclusive validation bounds as zero-based data row indices `[start, end]`.
     pub validation: &'a [usize],
+    /// Columns requested for CSV logging, empty when logging is disabled.
     pub metrics: &'a [String],
+    /// Worker threads selected for the run, limited to the available CPUs.
     pub cores: usize,
+    /// Seed used to initialize the random number generator.
     pub seed: u64,
+    /// Requested capacity of the evaluation cache in entries.
     pub cache_size: usize,
 }
 
+/// Fits a symbolic regression model to a delimited text file.
+///
+/// Set [`Config::dataset`], [`Config::variables`] and [`Config::target`].
+/// Column indices start at zero. The order of `variables` determines the
+/// feature order for [`EvolutionResult::predict`]. Row ranges include both
+/// endpoints and count data records after skipping the header and blank lines.
+///
+/// If supplied, `observers` receives [`FitInfo`] once during setup and returns
+/// the notifier for the run. Pass `None` to run without observers. A configured
+/// CSV log is created or truncated during setup, before the callback runs.
+///
+/// # Errors
+///
+/// Returns an error for missing inputs, unreadable or malformed data, invalid
+/// row ranges, or settings rejected during setup. Errors from the observer
+/// factory, worker pool, CSV logger and evolution are propagated.
+///
+/// # Panics
+///
+/// Panics if `init_min_depth` exceeds `init_max_depth`. When tuning constants,
+/// use at least four candidates. An empty optimizer population panics and
+/// a population of one to three cannot supply three distinct donors.
+///
+/// # Example
+///
+/// For a file with columns `target,temperature,pressure`, train on the first
+/// 80 records and validate on the next 20.
+///
+/// ```no_run
+/// use rustgp::{config::Config, fit};
+///
+/// let model = fit(Config {
+///     dataset: Some("measurements.csv".into()),
+///     header: Some(true),
+///     variables: Some(vec![2, 1]),
+///     target: Some(0),
+///     range: Some(vec![0, 79]),
+///     validation: Some(vec![80, 99]),
+///     ..Config::default()
+/// }, None)?;
+///
+/// let pressure = 1013.0;
+/// let temperature = 18.0;
+/// let prediction = model.predict(&[vec![pressure, temperature]])?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn fit(
     final_config: Config,
     observers: Option<&mut dyn FnMut(FitInfo<'_>) -> Result<EvolutionNotifier, Box<dyn std::error::Error>>>,
@@ -86,7 +195,53 @@ pub fn fit(
     })
 }
 
-/// In-memory training ignores `csv_output` and `csv_metrics`.
+/// Fits a symbolic regression model to observations held in memory.
+///
+/// Each row of `x` contains the features of one observation and `y` contains
+/// one target per row. If supplied, `feature_names` follows the column order
+/// of `x`. Prediction uses that same order, even when names are supplied.
+///
+/// Pass a separate feature matrix and target slice in `eval` for validation.
+/// With `None`, validation reuses the training data. File settings, row
+/// ranges, `csv_output` and `csv_metrics` are ignored. An empty
+/// [`ui::EvolutionNotifier`] runs without progress output.
+///
+/// # Errors
+///
+/// Returns an error for empty data, zero features, inconsistent row widths,
+/// mismatched target or name counts, or a validation matrix of a different
+/// width. Configuration, worker pool and evolution errors are propagated.
+///
+/// # Panics
+///
+/// Panics if `init_min_depth` exceeds `init_max_depth`. When optimizing
+/// constants, use at least four candidates as described in [`fit`].
+///
+/// # Example
+///
+/// ```
+/// use rustgp::{Config, fit_data, ui::EvolutionNotifier};
+///
+/// let x = vec![vec![1.0, 2.0], vec![2.0, 3.0], vec![3.0, 4.0]];
+/// let y = [2.0, 6.0, 12.0];
+/// let validation = vec![vec![4.0, 5.0]];
+/// let config = Config {
+///     pop: Some(16),
+///     generations: Some(2),
+///     cores: Some(1),
+///     fset: Some(vec!["add".into(), "mul".into()]),
+///     ..Config::default()
+/// };
+/// let names = vec!["width".to_owned(), "height".to_owned()];
+/// let model = fit_data(
+///     &x, &y, Some((&validation, &[20.0])), Some(names.clone()),
+///     &config, EvolutionNotifier::new(),
+/// )?;
+/// assert_eq!(model.feature_names(), Some(names.as_slice()));
+/// assert_eq!(model.predict(&validation)?.len(), 1);
+/// assert!(model.predict(&[vec![4.0]]).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn fit_data(
     x: &[Vec<f32>], y: &[f32],
     eval: Option<(&[Vec<f32>], &[f32])>,
@@ -222,7 +377,18 @@ fn run_fit(
     Ok(result)
 }
 
-/// Supply only features in training order (`Config::variables` for CSV, not file order).
+/// Evaluates a tree on a batch of feature rows in training order.
+///
+/// For a fitted model, call [`EvolutionResult::predict`] to check the
+/// feature count before evaluation. The tree type is internal to the crate.
+///
+/// # Errors
+///
+/// Returns an error if rows have different lengths.
+///
+/// # Panics
+///
+/// Panics if the tree references a column absent from a nonempty batch.
 pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
     if x.is_empty() {
         return Ok(Vec::new());

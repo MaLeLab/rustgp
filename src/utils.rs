@@ -1,6 +1,7 @@
 use crossterm::style::{StyledContent, Stylize};
 
-pub fn format_fitness_value(value: &Vec<f32>) -> String {
+/// Formats objective values as a bracketed list, using scientific notation for large positive values.
+pub(crate) fn format_fitness_value(value: &Vec<f32>) -> String {
     let values = value
         .iter()
         .map(|&x| {
@@ -18,12 +19,21 @@ pub fn format_fitness_value(value: &Vec<f32>) -> String {
     format!("[{}]", values)
 }
 
+/// Styles a border or secondary label in dark grey.
 pub fn b(s: &str) -> StyledContent<&str> { s.dark_grey() }
+/// Styles a key in bold blue.
 pub fn k(s: &str) -> StyledContent<&str> { s.blue().bold() }
+/// Styles an owned value in white.
 pub fn v(s: String) -> StyledContent<String> { s.white() }
 
+/// Reference width for the terminal summary borders and rows.
 pub const TERM_WIDTH: usize = 80;
 
+/// Formats a bordered row of styled text, padding short rows and truncating long ones.
+///
+/// Pass `crossterm` styled strings such as those returned by [`crate::utils::k`]
+/// and [`crate::utils::v`]. The macro returns a `String` without a newline.
+/// The calling crate must have `crossterm` in scope.
 #[macro_export]
 macro_rules! surround {
     ($($item:expr),* $(,)?) => {{
@@ -81,6 +91,9 @@ macro_rules! surround {
     }};
 }
 
+/// Returns the top border of a terminal summary with the supplied title.
+///
+/// Keep the title within `TERM_WIDTH - 6` bytes to avoid unsigned underflow.
 #[macro_export] macro_rules! header {
     ( $title:expr ) => {{
         use std::cmp::max;
@@ -90,6 +103,7 @@ macro_rules! surround {
         format!("╭─── {} {}╮", $title, "─".repeat(padding))
     }};
 }
+/// Returns the bottom border of a terminal summary as a string without a newline.
 #[macro_export] macro_rules! footer {
     () => {
         format!("╰─{}╯","─".repeat($crate::utils::TERM_WIDTH-2))

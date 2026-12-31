@@ -3,22 +3,28 @@ use moka::sync::Cache;
 use std::sync::atomic::{AtomicU64, Ordering};
 use ndarray::Array1;
 
+/// Separates cached subtree predictions by the data used to evaluate them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum EvaluationContext {
+pub(crate) enum EvaluationContext {
+    /// Observations used to fit and rank individuals.
     Training,
+    /// Observations used to report validation scores.
     Validation,
+    /// Observations supplied for inference.
     Prediction,
 }
 type VectorCache = Cache<(EvaluationContext, u64), Arc<Array1<f32>>>;
 
-pub struct EvalCache {
+/// Thread-safe cache of subtree output vectors for a single run.
+pub(crate) struct EvalCache {
     cache: VectorCache,
     hits: AtomicU64,
     requests: AtomicU64,
 }
 
 impl EvalCache {
-    pub fn new(size: usize) -> Self {
+    /// Creates a cache with room for at least one vector, even when `size` is zero.
+    pub(crate) fn new(size: usize) -> Self {
         Self {
             cache: Cache::new(size.max(1) as u64),
             hits: AtomicU64::new(0),
@@ -37,7 +43,8 @@ impl EvalCache {
         self.cache.insert(key, Arc::new(value));
     }
 
-    pub fn hit_ratio(&self) -> f32 {
+    /// Returns the cumulative hit percentage, or zero before the first lookup.
+    pub(crate) fn hit_ratio(&self) -> f32 {
         let hits = self.hits.load(Ordering::Relaxed);
         let requests = self.requests.load(Ordering::Relaxed);
         if requests == 0 {

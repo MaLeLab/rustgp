@@ -49,3 +49,6 @@ path = "src/main.rs"
 
 [workspace]
 members = ["rustgp-py"]
+
+[package.metadata.docs.rs]
+all-features = true
