@@ -2,7 +2,44 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use anyhow::Context;
-use std::fmt::Write;
+
+/// Metadata for the entire input file, before training and validation ranges are applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatasetSummary {
+    /// Number of data rows, excluding the header and blank lines.
+    pub records: usize,
+    /// Number of selected input features in prediction order.
+    pub variable_count: usize,
+    /// All header fields in file order, including ignored columns.
+    /// The position is the zero-based file index. Without a header this is `None`.
+    pub columns: Option<Vec<ColumnInfo>>,
+}
+
+/// A column from the input file's header.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnInfo {
+    /// Original header text, preserving whitespace.
+    pub name: String,
+    /// How the column is used in this run.
+    pub role: ColumnRole,
+}
+
+/// Purpose of a source column in a symbolic regression run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnRole {
+    /// An input feature. This takes precedence if the column is also the target.
+    Variable,
+    /// The response to predict.
+    Target,
+    /// A column excluded from the training and validation matrices.
+    Ignored,
+}
+
+pub(crate) struct LoadedDataset {
+    pub(crate) rows: Vec<Vec<f32>>,
+    pub(crate) variable_names: Option<Vec<String>>,
+    pub(crate) summary: DatasetSummary,
+}
 
 /// Returns a tab for the lowercase `.tsv` extension and a comma for all other paths.
 pub(crate) fn detect_separator(filename: &PathBuf) -> char {
@@ -20,7 +57,7 @@ pub(crate) fn detect_separator(filename: &PathBuf) -> char {
 /// Loads selected numeric columns and a target from a delimited text file.
 ///
 /// Returns rows with features in `variable_cols` order followed by the target,
-/// optional feature names from the header and a formatted summary. Indices
+/// optional feature names and a [`DatasetSummary`] in file order. Indices
 /// start at zero. Blank data lines are skipped. The reader splits on the
 /// delimiter directly and does not interpret CSV quoting.
 ///
@@ -34,45 +71,36 @@ pub(crate) fn read_data_file(
     has_header: bool,
     variable_cols: &[usize],
     target_col: usize
-) -> anyhow::Result<(Vec<Vec<f32>>, Option<Vec<String>>, String)> {
-    let mut summary = String::from("Dataset Statistics");
+) -> anyhow::Result<LoadedDataset> {
     let file = File::open(file_path)
         .with_context(|| format!("Unable to open file: {}", file_path.display()))?;
 
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
 
-    let mut variable_names: Option<Vec<String>> = None;
+    let columns = if has_header {
+        let header = lines.next().transpose()?.context("File contains no valid data")?;
+        Some(header.split(separator).enumerate().map(|(i, name)| {
+            let role = if variable_cols.contains(&i) {
+                ColumnRole::Variable
+            } else if i == target_col {
+                ColumnRole::Target
+            } else {
+                ColumnRole::Ignored
+            };
+            ColumnInfo { name: name.to_owned(), role }
+        }).collect::<Vec<_>>())
+    } else {
+        None
+    };
 
-    // Header handling
-    if has_header {
-        if let Some(header_line) = lines.next() {
-            let header_line = header_line?;
-            let headers: Vec<&str> = header_line.split(separator).collect();
-
-            variable_names = Some(
-                variable_cols.iter()
-                    .map(|&col| {
-                        headers.get(col)
-                            .map(|s| s.trim().to_string())
-                            .unwrap_or_else(|| format!("var_{}", col))
-                    })
-                    .collect()
-            );
-
-            summary.push_str("\n  Detected columns:");
-            for (i, header) in headers.iter().enumerate() {
-                let marker = if variable_cols.contains(&i) {
-                    " (variable)"
-                } else if i == target_col {
-                    " (target)"
-                } else {
-                    " (ignored)"
-                };
-                write!(summary, "\n    [{i}] {header}{marker}")?;
-            }
-        }
-    }
+    let variable_names = columns.as_ref().map(|columns| {
+        variable_cols.iter().map(|&col| {
+            columns.get(col)
+                .map(|column| column.name.trim().to_owned())
+                .unwrap_or_else(|| format!("var_{col}"))
+        }).collect()
+    });
 
     let mut data = Vec::new();
     let mut line_num = if has_header { 2 } else { 1 };
@@ -124,7 +152,10 @@ pub(crate) fn read_data_file(
         return Err(anyhow::anyhow!("File contains no valid data"));
     }
 
-    write!(summary, "\n  Loaded {} records with {} variables", data.len(), variable_cols.len())?;
-
-    Ok((data, variable_names, summary))
+    let summary = DatasetSummary {
+        records: data.len(),
+        variable_count: variable_cols.len(),
+        columns,
+    };
+    Ok(LoadedDataset { rows: data, variable_names, summary })
 }

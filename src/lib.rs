@@ -80,7 +80,7 @@ use ndarray::{Array1, Array2};
 use rand::prelude::StdRng;
 use rand::SeedableRng;
 pub use crate::config::{Config, Defaults, DifferentialEvolutionConfig, EvolutionParams};
-use crate::dataset::{detect_separator, read_data_file};
+use crate::dataset::{DatasetSummary, LoadedDataset, detect_separator, read_data_file};
 use crate::logger::CsvLogger;
 use crate::operations::Variables;
 use crate::ui::EvolutionNotifier;
@@ -103,8 +103,9 @@ pub struct FitInfo<'a> {
     pub params: &'a EvolutionParams,
     /// Column delimiter selected for the input file.
     pub separator: char,
-    /// Plain-text summary of the input columns and loaded records.
-    pub dataset_summary: &'a str,
+    /// Source columns and record count before splitting the data into subsets.
+    /// Clone the [`DatasetSummary`] to retain it after the callback returns.
+    pub dataset_summary: &'a DatasetSummary,
     /// Inclusive training bounds as zero-based data row indices `[start, end]`.
     pub range: &'a [usize],
     /// Inclusive validation bounds as zero-based data row indices `[start, end]`.
@@ -185,7 +186,8 @@ pub fn fit(
 
     let header = final_config.header.unwrap_or(Defaults::HEADER);
     let separator = final_config.separator.unwrap_or_else(|| detect_separator(dataset));
-    let (data, names, summary) = read_data_file(dataset, separator, header, variables, target)?;
+    let LoadedDataset { rows: data, variable_names: names, summary } =
+        read_data_file(dataset, separator, header, variables, target)?;
     if data.is_empty() {
         return Err("Dataset is empty".into());
     }
@@ -626,9 +628,16 @@ fn create_fitness_function(fitness_type: Option<&String>) -> Result<Arc<dyn Fitn
             ..Default::default()
         };
         let first = crate::fit(config.clone(), Some(&mut |info| {
-            assert!(info.dataset_summary.contains("x (variable)"));
-            assert!(info.dataset_summary.contains("y (target)"));
-            assert!(!info.dataset_summary.contains('\x1b'));
+            use crate::dataset::ColumnRole;
+
+            let summary = info.dataset_summary;
+            assert_eq!(summary.records, 4);
+            assert_eq!(summary.variable_count, 2);
+            let columns = summary.columns.as_ref().unwrap();
+            assert_eq!(columns[0].name, "x");
+            assert_eq!(columns[0].role, ColumnRole::Variable);
+            assert_eq!(columns[1].role, ColumnRole::Target);
+            assert_eq!(columns[2].name, "z");
             Ok(EvolutionNotifier::new())
         })).unwrap();
         assert_eq!(first.feature_names().unwrap(), ["z", "x"]);

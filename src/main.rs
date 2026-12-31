@@ -6,6 +6,7 @@ use anyhow::{Result, Context};
 use clap::Parser;
 use std::path::PathBuf;
 use rustgp::{config::{Config, Defaults}, fit, FitInfo, header, footer, surround};
+use rustgp::dataset::{ColumnRole, DatasetSummary};
 use rustgp::ui::{EvolutionNotifier, ProgressBarObserver, TuiObserver};
 use rustgp::utils::{b, k, v};
 use crossterm::style::Stylize;
@@ -211,8 +212,27 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+fn print_dataset_summary(summary: &DatasetSummary) {
+    println!("{}", surround!("Dataset Statistics".yellow().bold()));
+    if let Some(columns) = &summary.columns {
+        println!("{}", surround!(k("  Detected columns:")));
+        for (i, column) in columns.iter().enumerate() {
+            let marker = match column.role {
+                ColumnRole::Variable => " (variable)",
+                ColumnRole::Target => " (target)",
+                ColumnRole::Ignored => " (ignored)",
+            };
+            let index = format!("    [{i}]");
+            println!("{}", surround!(b(&index), column.name.as_str().white(), b(marker)));
+        }
+    }
+    let loaded = format!("  Loaded {} records with {} variables", summary.records, summary.variable_count);
+    println!("{}", surround!(loaded.green()));
+}
+
 fn print_summary(final_config: &Config, info: FitInfo<'_>) {
-    let FitInfo { params, separator, dataset_summary: output_dataset, range, validation: vrange,
+    let FitInfo { params, separator, dataset_summary, range, validation: vrange,
         metrics, cores: cores_to_use, seed, cache_size } = info;
     let available_cores = num_cpus::get();
     let dataset = final_config.dataset.as_ref().unwrap();
@@ -232,9 +252,7 @@ fn print_summary(final_config: &Config, info: FitInfo<'_>) {
     println!("{}", fset_output);
     println!("{}", surround!(k("Reading file:"), v(dataset.display().to_string())));
     println!("{}", surround!(&b("")));
-    for line in output_dataset.lines() {
-        println!("{}", surround!(v(line.to_owned())));
-    }
+    print_dataset_summary(dataset_summary);
     let separator_str = match separator {
         '\t' => "TAB".to_string(),
         ',' => "COMMA".to_string(),
