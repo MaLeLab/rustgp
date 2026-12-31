@@ -28,3 +28,4 @@ Cargo.toml.orig
 .venv/
 *.so
 __pycache__/.
+.cargo/*
