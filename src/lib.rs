@@ -1,4 +1,6 @@
-//! Symbolic regression with genetic programming.
+//! # rustgp
+//!
+//! Fast tree-based genetic programming for symbolic regression.
 //!
 //! RustGP evolves expression trees from numerical features and a target.
 //! Use [`fit_data`] for rows already in memory or [`fit`] for a delimited file.
@@ -389,7 +391,7 @@ fn run_fit(
 /// # Panics
 ///
 /// Panics if the tree references a column absent from a nonempty batch.
-pub fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+pub(crate) fn predict(tree: &Node, x: &[Vec<f32>]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
     if x.is_empty() {
         return Ok(Vec::new());
     }

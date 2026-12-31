@@ -3,7 +3,7 @@ use crate::result::TerminationReason;
 
 /// Notification emitted during initialization, a generation or final evaluation.
 #[derive(Debug, Clone)]
-pub(crate) enum EvolutionEvent {
+pub enum EvolutionEvent {
     /// Initialization is about to begin.
     PopulationInitStart {
         /// Requested population size.
@@ -75,6 +75,43 @@ pub(crate) enum EvolutionEvent {
 /// Initialization can report progress from several worker threads at once.
 /// Synchronize shared state and keep handlers short, as the caller waits
 /// for each notification to finish.
+///
+/// # Example
+///
+/// Collect the stopping condition and generation count in a custom observer.
+///
+/// ```
+/// use rustgp::ui::{EvolutionEvent, EvolutionNotifier, EvolutionObserver};
+/// use rustgp::{fit_data, Config, TerminationReason};
+/// use std::sync::{mpsc, Arc};
+///
+/// struct Reporter(mpsc::Sender<(TerminationReason, usize)>);
+///
+/// impl EvolutionObserver for Reporter {
+///     fn notify(&self, event: EvolutionEvent) {
+///         if let EvolutionEvent::EvolutionComplete {
+///             termination_reason, generations_completed, ..
+///         } = event {
+///             let _ = self.0.send((termination_reason, generations_completed));
+///         }
+///     }
+/// }
+///
+/// let (tx, rx) = mpsc::channel();
+/// let mut notifier = EvolutionNotifier::new();
+/// notifier.add_observer(Arc::new(Reporter(tx)));
+/// let config = Config {
+///     pop: Some(16),
+///     generations: Some(2),
+///     cores: Some(1),
+///     fset: Some(vec!["add".into(), "mul".into()]),
+///     ..Config::default()
+/// };
+/// let x = vec![vec![1.0], vec![2.0], vec![3.0]];
+/// fit_data(&x, &[2.0, 4.0, 6.0], None, None, &config, notifier)?;
+/// assert_eq!(rx.try_recv()?, (TerminationReason::MaxGenerations, 2));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub trait EvolutionObserver: Send + Sync {
     /// Handles one event on the thread that emitted it.
     fn notify(&self, event: EvolutionEvent);

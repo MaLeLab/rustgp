@@ -6,7 +6,8 @@ mod cache;
 mod simplify;
 
 // Re-export delle strutture principali
-pub(crate) use core::{Node, NodeBox, NodeType, Individual, Coefficients};
+pub use core::NodeType;
+pub(crate) use core::{Node, NodeBox, Individual, Coefficients};
 
 // Re-export delle funzioni di utilità
 pub(crate) use core::{count_nodes, swap_nodes, dominates, nodes_by_depth, random_node_at_random_depth};

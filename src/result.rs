@@ -33,7 +33,7 @@ impl EvolutionResult {
     }
 
     /// Borrows the prediction tree with any fitted scaling applied, before display simplification.
-    pub fn tree(&self) -> &Node {
+    pub(crate) fn tree(&self) -> &Node {
         &self.tree
     }
     /// Returns the stopping condition that ended evolution.
@@ -66,7 +66,7 @@ impl EvolutionResult {
         if let Some(row) = x.iter().find(|row| row.len() != self.feature_count) {
             return Err(format!("Expected {} feature columns, got {}", self.feature_count, row.len()).into());
         }
-        crate::predict(&self.tree, x)
+        crate::predict(self.tree(), x)
     }
 }
 

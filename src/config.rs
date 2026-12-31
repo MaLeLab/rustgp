@@ -207,6 +207,9 @@ impl Default for Config {
 
 
 /// Resolved evolution settings and reporting resources for one run.
+///
+/// Inspect these settings through [`crate::FitInfo::params`]. Configure
+/// training objectives, validation metrics and CSV output through [`Config`].
 pub struct EvolutionParams {
     /// Maximum number of generations, excluding initialization.
     pub generations: usize,
@@ -215,15 +218,15 @@ pub struct EvolutionParams {
     /// Operator types available for tree generation. `None` selects the full set.
     pub fset: Option<Vec<NodeType>>,
     /// Training objectives used to rank individuals.
-    pub fitness_function: Arc<dyn FitnessFunction>,
+    pub(crate) fitness_function: Arc<dyn FitnessFunction>,
     /// Metrics evaluated on the validation data for the leading individual.
-    pub val_metrics: Vec<Arc<dyn FitnessFunction>>,
+    pub(crate) val_metrics: Vec<Arc<dyn FitnessFunction>>,
     /// Feature positions and labels available to tree generation.
     pub variables: Variables,
     /// Dispatcher for initialization, generation and completion events.
     pub notifier: EvolutionNotifier,
     /// Shared CSV writer, if generation logging is enabled.
-    pub csv_logger: Option<Arc<Mutex<CsvLogger>>>,
+    pub(crate) csv_logger: Option<Arc<Mutex<CsvLogger>>>,
     /// Whether to simplify offspring produced by crossover.
     pub simplify: bool,
     /// Lifetime in generations, refreshed for the leader. A nonpositive value disables aging.
