@@ -9,6 +9,7 @@ readme = "README.md"
 keywords = ["genetic-programming", "symbolic-regression", "evolutionary", "machine-learning", "regression"]
 categories = ["science", "algorithms", "command-line-utilities"]
 rust-version = "1.90"
+include = ["/src/**/*.rs", "/tests/data/*", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/CITATION.cff"]
 
 [lib]
 name = "rustgp"
