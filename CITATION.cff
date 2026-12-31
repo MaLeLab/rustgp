@@ -24,7 +24,7 @@ version: "1.0.0"
 date-released: "2026-12-31"
 license: MIT
 repository-code: "https://github.com/MaLeLab/rustgp"
-# doi: "10.5281/zenodo.XXXXXXX"  # concept DOI, add after the first Zenodo release
+doi: "10.5281/zenodo.25838537"
 keywords:
   - genetic programming
   - symbolic regression

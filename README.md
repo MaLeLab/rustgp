@@ -1,4 +1,5 @@
 # rustgp - A Rust Genetic Programming Library
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25838537.svg)](https://doi.org/10.5281/zenodo.25838537)
 
 `rustgp` uses genetic programming to evolve symbolic regression models. You can use it from the command line, embed it as a Rust library, or train models in Python with a scikit-learn-compatible estimator.
 
