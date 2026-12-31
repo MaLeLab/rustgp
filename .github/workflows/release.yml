@@ -1,0 +1,154 @@
+# Install as .github/workflows/release.yml. Manual runs never publish.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  wheels:
+    name: Wheel (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --locked --out dist --manifest-path rustgp-py/Cargo.toml
+          manylinux: auto
+      - name: Test the local wheel with its test dependencies
+        shell: bash
+        run: |
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          test "${#wheels[@]}" -eq 1
+          python -m pip install "${wheels[0]}[test]"
+          python -m pytest rustgp-py/tests -q
+      - uses: actions/upload-artifact@v6
+        with:
+          name: python-dist-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: Build and test the source distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist --manifest-path rustgp-py/Cargo.toml
+      - name: Install from the archive and run the same tests
+        shell: bash
+        run: |
+          shopt -s nullglob
+          archives=(dist/*.tar.gz)
+          test "${#archives[@]}" -eq 1
+          python -m pip install --no-cache-dir "${archives[0]}[test]"
+          python -m pytest rustgp-py/tests -q
+      - uses: actions/upload-artifact@v6
+        with:
+          name: python-dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  verify:
+    name: Check distribution files and release version
+    needs: [wheels, sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: python-dist-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install packaging
+      - name: Verify the five ABI3 wheels, sdist and Git tag
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from packaging.utils import parse_sdist_filename, parse_wheel_filename
+          from packaging.version import Version
+
+          dist = Path("dist")
+          wheels = sorted(dist.glob("*.whl"))
+          sources = list(dist.glob("*.tar.gz"))
+          if len(wheels) != 5 or len(sources) != 1:
+              raise SystemExit(f"Expected 5 wheels and 1 sdist, found {list(dist.iterdir())}")
+          name, version = parse_sdist_filename(sources[0].name)
+          if name != "rustgp":
+              raise SystemExit(f"Unexpected project: {name}")
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              tag = os.environ["GITHUB_REF_NAME"]
+              if not tag.startswith("v") or Version(tag[1:]) != version:
+                  raise SystemExit(f"Git tag {tag} does not match rustgp {version}")
+
+          expected = {
+              ("manylinux", "x86_64"), ("manylinux", "aarch64"),
+              ("macosx", "x86_64"), ("macosx", "arm64"), ("win", "amd64"),
+          }
+          for wheel in wheels:
+              project, release, _, tags = parse_wheel_filename(wheel.name)
+              if (project, release) != (name, version):
+                  raise SystemExit(f"Wrong project or version: {wheel.name}")
+              matches = {
+                  (prefix, arch) for prefix, arch in expected
+                  for t in tags if t.interpreter == "cp39" and t.abi == "abi3"
+                  and t.platform.startswith(prefix) and t.platform.endswith("_" + arch)
+              }
+              if len(matches) != 1:
+                  raise SystemExit(f"Missing, duplicate or unexpected target: {wheel.name}")
+              expected -= matches
+              print(wheel.name)
+          print(sources[0].name)
+          PY
+
+  publish:
+    name: Publish to PyPI
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.event.deleted == false
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/rustgp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: python-dist-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
