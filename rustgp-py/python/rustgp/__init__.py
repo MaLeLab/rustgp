@@ -30,7 +30,7 @@ class SymbolicRegressor(RegressorMixin, BaseEstimator):
     generations : int, default=200
     function_set : list of str or None, default=None
         E.g. ``["add", "mul", "sin"]``; ``None`` uses the full set.
-    fitness : str, default="mse_depth"
+    fitness : str, default="mse_nodes"
         mse, mae, r2 or ac, optionally suffixed by _length, _nodes or
         _depth. Also accepts r2_length_depth, rsquared and default (mse_nodes).
     max_depth : int, default=15

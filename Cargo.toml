@@ -3,6 +3,11 @@ name = "rustgp"
 version = "1.0.0"
 edition = "2024"
 license = "MIT"
+description = "Fast tree-based genetic programming for symbolic regression, with a CLI and Python bindings"
+repository = "https://github.com/MaLeLab/rustgp"
+readme = "README.md"
+keywords = ["genetic-programming", "symbolic-regression", "evolutionary", "machine-learning", "regression"]
+categories = ["science", "algorithms", "command-line-utilities"]
 
 [lib]
 name = "rustgp"
@@ -25,7 +30,6 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 wide = "1.7.1"
 rustc-hash = "2.0"
-
 
 [features]
 simd = []

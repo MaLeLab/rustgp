@@ -541,7 +541,7 @@ In Python, pass whole seconds to `SymbolicRegressor(max_time=60)`. The default
 `None` disables the limit. Zero stops after initialization. The low-level
 `_core.fit` accepts a mapping with `secs` and `nanos`. The fitted estimator
 exposes `termination_reason_`, `generations_completed_` and `elapsed_` (seconds).
-The estimator defaults to `mse_depth`. Use `fitness="mse_nodes"` for the CLI default.
+The estimator defaults to `mse_nodes`. Use `fitness="mse_nodes"` for the CLI default.
 
 ### Using Configuration Files
 ```bash
